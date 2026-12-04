@@ -278,7 +278,7 @@ erDiagram
 
 **Unsubscribe links are not stored in a table.** `get_recipients` would otherwise write a row for every recipient on every send. Each link instead carries a signed value made from the subscription ID and its `token_version`. CHOSEN checks the signature when the link is used. Increasing `token_version` cancels all of that subscription's old links.
 
-**`audit_event`**: changes to tenants, topics and settings, with who made each change and what changed. Subscription changes go in `consent_event`, not here.
+**`audit_event`**: changes to tenants, topics and settings, with who made each change and what changed. Subscription changes go in `consent_event`, not here. `changes` holds one entry for each field that changed, with its value before and after as text (JSON for a list or object), so the API can return one typed shape for every kind of entity.
 
 ### Lookup tables
 

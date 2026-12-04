@@ -91,14 +91,7 @@ paths:
             application/json:
               examples:
                 topicPage: { $ref: '#/components/examples/TopicPage' }
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Page'
-                  - type: object
-                    properties:
-                      items:
-                        type: array
-                        items: { $ref: '#/components/schemas/Topic' }
+              schema: { $ref: '#/components/schemas/TopicPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Topics]
@@ -323,13 +316,7 @@ paths:
           application/json:
             examples:
               filterFieldUpdate: { $ref: '#/components/examples/FilterFieldUpdate' }
-            schema:
-              type: object
-              properties:
-                label: { type: string, maxLength: 200 }
-                allowedValues:
-                  type: [array, 'null']
-                  items: { type: string, maxLength: 200 }
+            schema: { $ref: '#/components/schemas/FilterFieldUpdate' }
       responses:
         '200':
           description: The updated topic.
@@ -407,14 +394,7 @@ paths:
             application/json:
               examples:
                 subscriptionPage: { $ref: '#/components/examples/SubscriptionPage' }
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Page'
-                  - type: object
-                    properties:
-                      items:
-                        type: array
-                        items: { $ref: '#/components/schemas/Subscription' }
+              schema: { $ref: '#/components/schemas/SubscriptionPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
@@ -554,14 +534,7 @@ paths:
           application/json:
             examples:
               unsubscribeRequest: { $ref: '#/components/examples/UnsubscribeRequest' }
-            schema:
-              type: object
-              properties:
-                reason: { type: string, maxLength: 500 }
-                actor:
-                  type: string
-                  maxLength: 200
-                  description: Who asked, as recorded by the tenant, e.g. a staff user ID.
+            schema: { $ref: '#/components/schemas/UnsubscribeRequest' }
       responses:
         '200':
           description: The subscription, now unsubscribed.
@@ -626,13 +599,7 @@ paths:
             application/json:
               examples:
                 contactList: { $ref: '#/components/examples/ContactList' }
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/Contact' }
+              schema: { $ref: '#/components/schemas/ContactList' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -672,12 +639,7 @@ paths:
           application/json:
             examples:
               changeAddress: { $ref: '#/components/examples/ChangeAddress' }
-            schema:
-              type: object
-              required: [address]
-              properties:
-                address: { $ref: '#/components/schemas/Address' }
-                actor: { type: string, maxLength: 200 }
+            schema: { $ref: '#/components/schemas/ChangeAddressRequest' }
       responses:
         '202':
           description: Verification sent to the new address.
@@ -712,11 +674,7 @@ paths:
           application/json:
             examples:
               unsubscribeAllRequest: { $ref: '#/components/examples/UnsubscribeAllRequest' }
-            schema:
-              type: object
-              properties:
-                reason: { type: string, maxLength: 500 }
-                actor: { type: string, maxLength: 200 }
+            schema: { $ref: '#/components/schemas/UnsubscribeAllRequest' }
       responses:
         '200':
           description: The contact and its subscriptions, now unsubscribed.
@@ -760,14 +718,7 @@ paths:
             application/json:
               examples:
                 suppressionPage: { $ref: '#/components/examples/SuppressionPage' }
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Page'
-                  - type: object
-                    properties:
-                      items:
-                        type: array
-                        items: { $ref: '#/components/schemas/Suppression' }
+              schema: { $ref: '#/components/schemas/SuppressionPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Suppressions]
@@ -779,17 +730,7 @@ paths:
           application/json:
             examples:
               suppressionCreate: { $ref: '#/components/examples/SuppressionCreate' }
-            schema:
-              type: object
-              required: [channel, address]
-              properties:
-                channel: { $ref: '#/components/schemas/Channel' }
-                address: { $ref: '#/components/schemas/Address' }
-                sender:
-                  type: string
-                  description: SMS only. Limit the suppression to one sender number.
-                note: { type: string, maxLength: 500 }
-                actor: { type: string, maxLength: 200 }
+            schema: { $ref: '#/components/schemas/SuppressionCreate' }
       responses:
         '201':
           description: The suppression.
@@ -855,14 +796,7 @@ paths:
             application/json:
               examples:
                 consentEventPage: { $ref: '#/components/examples/ConsentEventPage' }
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Page'
-                  - type: object
-                    properties:
-                      items:
-                        type: array
-                        items: { $ref: '#/components/schemas/ConsentEvent' }
+              schema: { $ref: '#/components/schemas/ConsentEventPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -875,7 +809,7 @@ paths:
         - name: entityType
           in: query
           description: Only changes to this kind of thing.
-          schema: { type: string, enum: [TOPIC, TOPIC_CHANNEL, FILTER_FIELD, SUPPRESSION, TENANT] }
+          schema: { $ref: '#/components/schemas/AuditEntityType' }
         - name: entityId
           in: query
           description: Only changes to the thing with this ID, such as one topic.
@@ -900,14 +834,7 @@ paths:
             application/json:
               examples:
                 auditEventPage: { $ref: '#/components/examples/AuditEventPage' }
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Page'
-                  - type: object
-                    properties:
-                      items:
-                        type: array
-                        items: { $ref: '#/components/schemas/AuditEvent' }
+              schema: { $ref: '#/components/schemas/AuditEventPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   # ------------------------------------------------------------- Recipients
@@ -1118,23 +1045,11 @@ paths:
           application/json:
             example:
               reason: Too many alerts for areas I don't drive through
-            schema:
-              type: object
-              properties:
-                reason:
-                  type: string
-                  maxLength: 500
-                  description: Why the person unsubscribed, if the page asked. Stored with the consent event.
+            schema: { $ref: '#/components/schemas/PublicUnsubscribeRequest' }
           application/x-www-form-urlencoded:
             example:
               List-Unsubscribe: One-Click
-            schema:
-              type: object
-              properties:
-                List-Unsubscribe:
-                  type: string
-                  const: One-Click
-                  description: Sent by mail clients for one-click unsubscribe (RFC 8058).
+            schema: { $ref: '#/components/schemas/OneClickUnsubscribeForm' }
       responses:
         '200':
           description: Unsubscribed, or already unsubscribed.
@@ -1189,17 +1104,7 @@ paths:
           application/json:
             examples:
               publicResubscribe: { $ref: '#/components/examples/PublicResubscribe' }
-            schema:
-              type: object
-              required: [keepSubscriptionIds]
-              additionalProperties: false
-              properties:
-                keepSubscriptionIds:
-                  type: array
-                  minItems: 1
-                  uniqueItems: true
-                  description: The subscriptions to keep, from the page's list.
-                  items: { type: string, format: uuid }
+            schema: { $ref: '#/components/schemas/ResubscribeRequest' }
       responses:
         '200':
           description: The chosen subscriptions are active again; the rest are unsubscribed.
@@ -1244,12 +1149,7 @@ paths:
           application/json:
             examples:
               manageLinkRequest: { $ref: '#/components/examples/ManageLinkRequest' }
-            schema:
-              type: object
-              required: [channel, address]
-              properties:
-                channel: { $ref: '#/components/schemas/Channel' }
-                address: { $ref: '#/components/schemas/Address' }
+            schema: { $ref: '#/components/schemas/ManageLinkRequest' }
       responses:
         '202': { description: If the address is known, a sign-in link was sent. }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -1409,13 +1309,7 @@ paths:
             application/json:
               examples:
                 apiClientList: { $ref: '#/components/examples/ApiClientList' }
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/ApiClient' }
+              schema: { $ref: '#/components/schemas/ApiClientList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -1533,14 +1427,7 @@ paths:
             application/json:
               examples:
                 tenantPage: { $ref: '#/components/examples/TenantPage' }
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Page'
-                  - type: object
-                    properties:
-                      items:
-                        type: array
-                        items: { $ref: '#/components/schemas/Tenant' }
+              schema: { $ref: '#/components/schemas/TenantPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Admin]
@@ -1554,15 +1441,7 @@ paths:
           application/json:
             examples:
               tenantCreate: { $ref: '#/components/examples/TenantCreate' }
-            schema:
-              type: object
-              required: [externalId, name, slug]
-              properties:
-                externalId:
-                  type: string
-                  description: The CSTAR tenant ID, the same one Notify uses.
-                name: { type: string, maxLength: 200 }
-                slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
+            schema: { $ref: '#/components/schemas/TenantCreate' }
       responses:
         '201':
           description: The tenant.
@@ -1605,11 +1484,7 @@ paths:
           application/json:
             examples:
               tenantSuspend: { $ref: '#/components/examples/TenantSuspend' }
-            schema:
-              type: object
-              properties:
-                name: { type: string, maxLength: 200 }
-                status: { type: string, enum: [ACTIVE, SUSPENDED] }
+            schema: { $ref: '#/components/schemas/TenantUpdate' }
       responses:
         '200':
           description: The tenant.
@@ -1641,13 +1516,7 @@ paths:
             application/json:
               examples:
                 systemApiClientList: { $ref: '#/components/examples/SystemApiClientList' }
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/ApiClient' }
+              schema: { $ref: '#/components/schemas/ApiClientList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -2415,7 +2284,7 @@ components:
             action: UPDATE
             actor: jdoe@idir
             changes:
-              pendingExpiryMinutes: { from: 1440, to: 2880 }
+              - { field: pendingExpiryMinutes, from: '1440', to: '2880' }
             occurredAt: '2026-11-21T17:10:44Z'
           - id: 0f4b6d8a-2e9c-4a1d-b3c5-5f7a9c1e3b42
             entityType: FILTER_FIELD
@@ -2423,8 +2292,8 @@ components:
             action: CREATE
             actor: D5C97345-4B7E21C09A6
             changes:
-              name: { from: null, to: highway }
-              label: { from: null, to: Highway }
+              - { field: name, from: null, to: highway }
+              - { field: label, from: null, to: Highway }
             occurredAt: '2026-11-05T20:02:17Z'
         nextCursor: null
 
@@ -2873,16 +2742,6 @@ components:
         items: { type: string, maxLength: 200 }
       examples:
         - region: [victoria, nanaimo]
-    Page:
-      type: object
-      required: [items, nextCursor]
-      properties:
-        items:
-          type: array
-          description: The results on this page.
-        nextCursor:
-          type: [string, 'null']
-          description: Pass as `cursor` for the next page; `null` on the last page.
     Problem:
       type: object
       description: RFC 9457 problem details.
@@ -2906,15 +2765,18 @@ components:
         errors:
           type: array
           description: Field-level validation errors.
-          items:
-            type: object
-            properties:
-              field:
-                type: string
-                description: The path of the field in the request, e.g. `channels[1].smsKeyword`.
-              message:
-                type: string
-                description: What's wrong with it.
+          items: { $ref: '#/components/schemas/ProblemFieldError' }
+    ProblemFieldError:
+      type: object
+      description: One field that failed validation.
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: The path of the field in the request, e.g. `channels[1].smsKeyword`.
+        message:
+          type: string
+          description: What's wrong with it.
 
     # ------------------------------------------------------------ Topics
     TopicStatus:
@@ -3500,8 +3362,8 @@ components:
           format: uuid
           description: CHOSEN's ID for the event.
         entityType:
-          type: string
-          description: The kind of thing that changed, e.g. `TOPIC` or `FILTER_FIELD`.
+          $ref: '#/components/schemas/AuditEntityType'
+          description: The kind of thing that changed.
         entityId:
           type: string
           format: uuid
@@ -3514,19 +3376,35 @@ components:
           type: [string, 'null']
           description: Who made the change, e.g. a staff user or a client ID.
         changes:
-          type: object
-          description: Changed fields, each with `from` and `to`.
-          additionalProperties:
-            type: object
-            properties:
-              from:
-                description: The value before.
-              to:
-                description: The value after.
+          type: array
+          description: The fields that changed.
+          items: { $ref: '#/components/schemas/AuditFieldChange' }
         occurredAt:
           type: string
           format: date-time
           description: When it happened.
+
+    AuditEntityType:
+      type: string
+      enum: [TOPIC, TOPIC_CHANNEL, FILTER_FIELD, SUPPRESSION, TENANT, API_CLIENT]
+      description: |
+        The kind of thing an audit event is about. `TENANT` covers the tenant's settings;
+        `API_CLIENT` covers issuing, rotating and revoking credentials.
+    AuditFieldChange:
+      type: object
+      description: One field's value before and after a change.
+      required: [field, from, to]
+      properties:
+        field:
+          type: string
+          description: The field's name as the API spells it, with a path for nested fields, e.g. `pendingExpiryMinutes` or `channels[SMS].smsKeyword`.
+          examples: [pendingExpiryMinutes]
+        from:
+          type: [string, 'null']
+          description: The value before, as text; a list or object is JSON. `null` if the field wasn't set, e.g. on `CREATE`.
+        to:
+          type: [string, 'null']
+          description: The value after, as text; a list or object is JSON. `null` if the field was cleared, e.g. on `DELETE`.
 
     # -------------------------------------------------------- Recipients
     RecipientQuery:
@@ -3760,23 +3638,25 @@ components:
         subscriptions:
           type: array
           description: The number's `ACTIVE` SMS subscriptions, across every tenant, with the traced topic first.
-          items:
-            type: object
-            required: [id, tenantName, topicName]
-            properties:
-              id:
-                type: string
-                format: uuid
-                description: The subscription's ID, sent back to keep it.
-              tenantName:
-                type: string
-                description: The name of the service the subscription is with.
-              topicName:
-                type: string
-                description: The topic's name.
-              topicDescription:
-                type: [string, 'null']
-                description: The topic's description, if it has one.
+          items: { $ref: '#/components/schemas/PublicResubscribableSubscription' }
+    PublicResubscribableSubscription:
+      type: object
+      description: A subscription the person can keep after texting `STOP`.
+      required: [id, tenantName, topicName]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The subscription's ID, sent back to keep it.
+        tenantName:
+          type: string
+          description: The name of the service the subscription is with.
+        topicName:
+          type: string
+          description: The topic's name.
+        topicDescription:
+          type: [string, 'null']
+          description: The topic's description, if it has one.
     PublicResubscribeResult:
       type: object
       required: [kept, unsubscribed]
@@ -3808,28 +3688,251 @@ components:
         subscriptions:
           type: array
           description: The person's subscriptions with this tenant.
-          items:
-            type: object
-            required: [id, topicName, status, filters, filterFields]
-            properties:
-              id:
-                type: string
-                format: uuid
-                description: The subscription's ID, used to change or unsubscribe it.
-              topicName:
-                type: string
-                description: The topic's name.
-              topicDescription:
-                type: [string, 'null']
-                description: The topic's description, if it has one.
-              status: { $ref: '#/components/schemas/SubscriptionStatus' }
-              filters:
-                $ref: '#/components/schemas/Filters'
-                description: The values the person has chosen.
-              filterFields:
-                type: array
-                description: The topic's filter fields, so the page can offer the choices.
-                items: { $ref: '#/components/schemas/FilterField' }
+          items: { $ref: '#/components/schemas/PublicManagedSubscription' }
+    PublicManagedSubscription:
+      type: object
+      description: One of the signed-in person's subscriptions, as the manage page shows it.
+      required: [id, topicName, status, filters, filterFields]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The subscription's ID, used to change or unsubscribe it.
+        topicName:
+          type: string
+          description: The topic's name.
+        topicDescription:
+          type: [string, 'null']
+          description: The topic's description, if it has one.
+        status: { $ref: '#/components/schemas/SubscriptionStatus' }
+        filters:
+          $ref: '#/components/schemas/Filters'
+          description: The values the person has chosen.
+        filterFields:
+          type: array
+          description: The topic's filter fields, so the page can offer the choices.
+          items: { $ref: '#/components/schemas/FilterField' }
+
+    # ------------------------------------------------------------- Lists
+    TopicPage:
+      type: object
+      description: A page of topics.
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          description: The topics on this page.
+          items: { $ref: '#/components/schemas/Topic' }
+        nextCursor:
+          type: [string, 'null']
+          description: Pass as `cursor` for the next page; `null` on the last page.
+    SubscriptionPage:
+      type: object
+      description: A page of subscriptions.
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          description: The subscriptions on this page.
+          items: { $ref: '#/components/schemas/Subscription' }
+        nextCursor:
+          type: [string, 'null']
+          description: Pass as `cursor` for the next page; `null` on the last page.
+    ContactList:
+      type: object
+      description: All of the contacts that match.
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: The contacts that match.
+          items: { $ref: '#/components/schemas/Contact' }
+    SuppressionPage:
+      type: object
+      description: A page of suppressions.
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          description: The suppressions on this page.
+          items: { $ref: '#/components/schemas/Suppression' }
+        nextCursor:
+          type: [string, 'null']
+          description: Pass as `cursor` for the next page; `null` on the last page.
+    ConsentEventPage:
+      type: object
+      description: A page of consent events.
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          description: The consent events on this page.
+          items: { $ref: '#/components/schemas/ConsentEvent' }
+        nextCursor:
+          type: [string, 'null']
+          description: Pass as `cursor` for the next page; `null` on the last page.
+    AuditEventPage:
+      type: object
+      description: A page of audit events.
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          description: The audit events on this page.
+          items: { $ref: '#/components/schemas/AuditEvent' }
+        nextCursor:
+          type: [string, 'null']
+          description: Pass as `cursor` for the next page; `null` on the last page.
+    TenantPage:
+      type: object
+      description: A page of tenants.
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          description: The tenants on this page.
+          items: { $ref: '#/components/schemas/Tenant' }
+        nextCursor:
+          type: [string, 'null']
+          description: Pass as `cursor` for the next page; `null` on the last page.
+    ApiClientList:
+      type: object
+      description: All of the client credentials.
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: The client credentials.
+          items: { $ref: '#/components/schemas/ApiClient' }
+
+    # ----------------------------------------------------- Request bodies
+    FilterFieldUpdate:
+      type: object
+      description: Only the fields sent are changed.
+      properties:
+        label:
+          type: string
+          maxLength: 200
+          description: The field's name as subscribers see it, e.g. on the manage page.
+        allowedValues:
+          type: [array, 'null']
+          description: The values subscribers can choose from. `null` to allow any value. Removing a value that subscriptions still use is refused.
+          items: { type: string, maxLength: 200 }
+    UnsubscribeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: Why the subscription was ended, if known. Stored with the consent event.
+        actor:
+          type: string
+          maxLength: 200
+          description: Who asked, as recorded by the tenant, e.g. a staff user ID. Stored in the history.
+    ChangeAddressRequest:
+      type: object
+      required: [address]
+      properties:
+        address:
+          $ref: '#/components/schemas/Address'
+          description: The new address, on the contact's channel. It's verified before any subscriptions move to it.
+        actor:
+          type: string
+          maxLength: 200
+          description: Who asked, as recorded by the tenant, e.g. a staff user ID. Stored in the history.
+    UnsubscribeAllRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: Why the contact was unsubscribed, if known. Stored with each consent event.
+        actor:
+          type: string
+          maxLength: 200
+          description: Who asked, as recorded by the tenant, e.g. a staff user ID. Stored in the history.
+    SuppressionCreate:
+      type: object
+      required: [channel, address]
+      properties:
+        channel:
+          $ref: '#/components/schemas/Channel'
+          description: The channel of the address.
+        address:
+          $ref: '#/components/schemas/Address'
+          description: The address to stop sending to, for this tenant.
+        sender:
+          type: string
+          description: SMS only. Limit the suppression to one sender number.
+        note:
+          type: string
+          maxLength: 500
+          description: Why it's suppressed, for the tenant's staff. Never shown to the person.
+        actor:
+          type: string
+          maxLength: 200
+          description: Who asked, as recorded by the tenant, e.g. a staff user ID. Stored in the history.
+    PublicUnsubscribeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: Why the person unsubscribed, if the page asked. Stored with the consent event.
+    OneClickUnsubscribeForm:
+      type: object
+      description: The form body mail clients post for one-click unsubscribe (RFC 8058).
+      required: [List-Unsubscribe]
+      properties:
+        List-Unsubscribe:
+          type: string
+          const: One-Click
+          description: Always `One-Click`.
+    ResubscribeRequest:
+      type: object
+      required: [keepSubscriptionIds]
+      additionalProperties: false
+      properties:
+        keepSubscriptionIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: The subscriptions to keep, from the page's list.
+          items: { type: string, format: uuid }
+    ManageLinkRequest:
+      type: object
+      required: [channel, address]
+      properties:
+        channel:
+          $ref: '#/components/schemas/Channel'
+          description: Whether the address is an email address or a phone number.
+        address:
+          $ref: '#/components/schemas/Address'
+          description: The address to send the sign-in link to, if it belongs to a contact.
+    TenantCreate:
+      type: object
+      required: [externalId, name, slug]
+      properties:
+        externalId:
+          type: string
+          description: The CSTAR tenant ID, the same one Notify uses.
+        name:
+          type: string
+          maxLength: 200
+          description: The service's name, shown to subscribers on the hosted pages.
+        slug:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,62}$'
+          description: A short, URL-safe name for the tenant, unique across CHOSEN.
+    TenantUpdate:
+      type: object
+      description: Only the fields sent are changed.
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: The service's name, shown to subscribers on the hosted pages.
+        status: { $ref: '#/components/schemas/TenantStatus' }
 
     # ---------------------------------------------------------- Settings
     TenantSettings:
@@ -3853,6 +3956,10 @@ components:
           description: How long a person has to confirm, for topics that don't set their own `pendingExpiryMinutes`. Default 1440 (24 hours).
 
     # ------------------------------------------------------- Credentials
+    SystemRole:
+      type: string
+      enum: [NOTIFY]
+      description: A system, not a tenant, that holds CHOSEN credentials. So far only Notify.
     ApiClient:
       type: object
       description: Client credentials a service uses to call CHOSEN. The secret is never included.
@@ -3869,8 +3976,9 @@ components:
           description: The name given when the credentials were created, to tell them apart.
           examples: [Road closures app (PROD)]
         systemRole:
-          type: [string, 'null']
-          enum: [NOTIFY, null]
+          oneOf:
+            - $ref: '#/components/schemas/SystemRole'
+            - type: 'null'
           description: Set only on system credentials; tenant credentials have `null`.
         issuedBy:
           type: string
@@ -3919,8 +4027,7 @@ components:
       required: [systemRole, label]
       properties:
         systemRole:
-          type: string
-          enum: [NOTIFY]
+          $ref: '#/components/schemas/SystemRole'
           description: The system the credentials are for.
         label:
           type: string
@@ -3929,6 +4036,10 @@ components:
           examples: [Notify PROD]
 
     # ------------------------------------------------------------- Admin
+    TenantStatus:
+      type: string
+      enum: [ACTIVE, SUSPENDED]
+      description: '`SUSPENDED`: its API calls are refused and its topics return no recipients.'
     Tenant:
       type: object
       description: A service that uses CHOSEN.
@@ -3947,10 +4058,7 @@ components:
         slug:
           type: string
           description: A short, URL-safe name for the tenant.
-        status:
-          type: string
-          enum: [ACTIVE, SUSPENDED]
-          description: '`SUSPENDED`: its API calls are refused and its topics return no recipients.'
+        status: { $ref: '#/components/schemas/TenantStatus' }
         createdAt:
           type: string
           format: date-time
