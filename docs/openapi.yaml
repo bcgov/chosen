@@ -13,7 +13,7 @@ info:
     | A tenant's backend (e.g. a line-of-business app) | `tenantAuth` | Topics, subscriptions, contacts, suppressions, history |
     | Notify | `notifyAuth`; webhooks also need `webhookSignature` | Recipient lookup, inbound SMS, delivery events |
     | The public, through links CHOSEN sends | A token in the path | Confirm, unsubscribe, manage subscriptions |
-    | Tenant staff, in CHOSEN's UI | `tenantUserAuth` | The tenant's client credentials |
+    | Tenant staff, in CHOSEN's UI | `tenantUserAuth` | The tenant's settings and client credentials |
     | CHOSEN operators | `adminAuth` | Tenants, Notify's client credentials |
 
     Services authenticate with OAuth2 client credentials that their tenant creates in CHOSEN
@@ -59,6 +59,8 @@ tags:
     description: Webhooks from Notify for inbound SMS and delivery events.
   - name: Public
     description: Called by CHOSEN's hosted pages and by mail clients. Authorised by the token in the link.
+  - name: Settings
+    description: 'For tenant staff in CHOSEN''s UI: settings that apply to all of the tenant''s topics, such as where the hosted pages send people afterwards.'
   - name: Credentials
     description: 'For tenant staff in CHOSEN''s UI: create and manage the client ID and secret their apps use to call CHOSEN. CHOSEN stores the client ID, never the secret.'
   - name: Admin
@@ -103,16 +105,23 @@ paths:
       operationId: createTopic
       summary: Create a topic
       description: |
-        Creates a topic with its channels and filter fields.
-        Each channel's `smsKeyword` must be unique across CHOSEN and must not be a system keyword
-        (`STOP`, `START`, `HELP`, `INFO`, `YES`) or a provider's reserved opt-out word.
+        Creates a topic with its channels and filter fields. The topic belongs to the caller's
+        tenant, which CHOSEN takes from the credential; the body has no tenant, and a body with a
+        field the schema doesn't list, such as `tenantId`, is refused with `400`. An SMS channel needs an
+        `smsKeyword`, which must be unique across CHOSEN and must not be a system keyword
+        (`STOP`, `START`, `HELP`, `INFO`, `YES`) or a provider's reserved opt-out word. An email
+        channel has no keyword.
       requestBody:
         required: true
         content:
           application/json:
             examples:
               topicCreate: { $ref: '#/components/examples/TopicCreate' }
-            schema: { $ref: '#/components/schemas/TopicCreate' }
+            # Checked here rather than on TopicCreate, because Topic extends TopicCreate with
+            # response fields that additionalProperties: false there would reject.
+            schema:
+              $ref: '#/components/schemas/TopicCreate'
+              unevaluatedProperties: false
       responses:
         '201':
           description: The topic was created.
@@ -124,7 +133,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
-          description: The `key` is already used by this tenant, or an `smsKeyword` is already taken.
+          description: The `key` or `notifyEventCode` is already used by another of this tenant's topics, or an `smsKeyword` is already taken.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -179,6 +188,16 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The `notifyEventCode` is already used by another of this tenant's topics.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: 'The Notify event code ROAD_CLOSED is already used by the topic road-closures.'
 
   /topics/{topicKey}/channels/{channel}:
     parameters:
@@ -193,6 +212,9 @@ paths:
       tags: [Topics]
       operationId: putTopicChannel
       summary: Add or replace a channel on a topic
+      description: |
+        The body is the settings for the channel in the path: an SMS channel needs an `smsKeyword`,
+        and an email channel can't have one. Replaces all of the channel's settings.
       requestBody:
         required: true
         content:
@@ -898,7 +920,9 @@ paths:
       security:
         - notifyAuth: []
       description: |
-        Called by Notify when it sends to a topic. Returns contacts that:
+        Called by Notify when it sends to a topic. Name the topic by `topicKey`, or by
+        `notifyEventCode` when Notify is sending for one of the tenant's events; send exactly one.
+        Returns contacts that:
 
         1. have an `ACTIVE` subscription to the topic on `channel`;
         2. for every filter field where the subscriber chose values, chose at least one of the
@@ -914,6 +938,7 @@ paths:
           application/json:
             examples:
               recipientQuery: { $ref: '#/components/examples/RecipientQuery' }
+              recipientQueryByEvent: { $ref: '#/components/examples/RecipientQueryByEvent' }
             schema: { $ref: '#/components/schemas/RecipientQuery' }
       responses:
         '200':
@@ -927,7 +952,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422':
-          description: The topic doesn't offer this channel, the topic is archived, or a filter field isn't one of the topic's.
+          description: The topic doesn't offer this channel, the topic is archived, or a filter field isn't one of the topic's. Also returned when no topic of the tenant has the `notifyEventCode`.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -947,17 +972,29 @@ paths:
         - notifyAuth: []
           webhookSignature: []
       description: |
-        Notify receives the text from the provider and forwards it here. CHOSEN handles:
+        Notify receives the text from the provider and forwards it here. Opt-outs are
+        self-managed: the provider doesn't block numbers or reply to `STOP` or `HELP`, so CHOSEN
+        does both, and sends every reply through Notify. CHOSEN handles:
 
         | Text | What CHOSEN does |
         |---|---|
-        | `STOP` (and the provider's other opt-out words) | Suppresses `from` for `to`, for every tenant. The provider has already blocked the number and sent its own reply. |
-        | `START` | Lifts that suppression. Subscriptions resume as they were. |
-        | `<keyword> OFF`, e.g. `ROADS OFF` | Unsubscribes `from` from that topic, and replies through Notify. |
+        | `STOP` (and the provider's other opt-out words) | Suppresses `from` for `to`, for every tenant. Subscriptions are unchanged. Replies with CHOSEN's STOP message, which links to a page where the person can choose alerts to keep (`/public/resubscribe/{token}`). |
+        | `START` | Lifts that suppression, so subscriptions resume as they were, and replies with CHOSEN's START message. |
+        | `<keyword> OFF`, e.g. `ROADS OFF` | Unsubscribes `from` from that topic, and replies with the channel's `optOutReplyTemplate`, or CHOSEN's default. |
         | `<keyword> YES`, e.g. `ROADS YES` | Confirms `from`'s pending subscription to that topic. |
-        | `YES` | Confirms `from`'s pending subscription whose confirmation was sent from `to`. If there are several, nothing is confirmed and CHOSEN replies asking for `<keyword> YES`. |
-        | `HELP`, `INFO` | Replies through Notify with general help and a link to manage subscriptions. |
+        | `YES` | Confirms the pending subscription whose confirmation the person replied to, if Notify traced it (`inReplyTo.notificationId`). Otherwise, the one whose confirmation was sent from `to`. If there are several, nothing is confirmed and CHOSEN replies asking for `<keyword> YES`. |
+        | `HELP`, `INFO` | Replies with CHOSEN's HELP message, which links to manage subscriptions. |
         | Anything else | Records it as `UNRECOGNISED`; no reply. |
+
+        The STOP, START and HELP messages are CHOSEN's own, the same for every tenant, because
+        they cover every tenant on the number.
+
+        **Tracing.** When the person replied to a message Notify sent, Notify finds that message
+        from the provider's ID for it (AWS's `previousPublishedMessageId`) and sends what it knows
+        in `inReplyTo`. CHOSEN records it with the inbound text, uses it to match a plain `YES`,
+        and uses the tenant and event code to put that topic first on the STOP page. It never
+        narrows `STOP`, which still applies to every tenant on the number. Without `inReplyTo`,
+        CHOSEN uses the rules above as written.
 
         Idempotent on `eventId`: a repeat delivery returns the first outcome and changes nothing.
       requestBody:
@@ -967,6 +1004,7 @@ paths:
             examples:
               inboundSmsKeywordOff: { $ref: '#/components/examples/InboundSmsKeywordOff' }
               inboundSmsStop: { $ref: '#/components/examples/InboundSmsStop' }
+              inboundSmsStopUntraced: { $ref: '#/components/examples/InboundSmsStopUntraced' }
             schema: { $ref: '#/components/schemas/InboundSms' }
       responses:
         '200':
@@ -993,7 +1031,7 @@ paths:
         |---|---|
         | `EMAIL_HARD_BOUNCE` | Suppresses the address for every tenant. |
         | `EMAIL_COMPLAINT` | Suppresses the address for `tenantId` only. |
-        | `SMS_OPTED_OUT` | The provider refused to send because the number had opted out (e.g. Twilio error 21610). Suppresses it for `sender`, in case CHOSEN missed the `STOP`. |
+        | `SMS_OPTED_OUT` | The provider refused to send because the number is on its opt-out list. Suppresses it for `sender`, in case CHOSEN missed the `STOP`. |
 
         Idempotent on `eventId`.
       requestBody:
@@ -1107,6 +1145,83 @@ paths:
               schema: { $ref: '#/components/schemas/PublicActionResult' }
         '404': { $ref: '#/components/responses/InvalidToken' }
 
+  /public/resubscribe/{token}:
+    parameters:
+      - $ref: '#/components/parameters/PublicToken'
+    get:
+      tags: [Public]
+      operationId: getResubscribe
+      summary: Show the alerts a person can keep after texting STOP
+      description: |
+        The link is in CHOSEN's reply to `STOP`. It lists the number's `ACTIVE` SMS subscriptions,
+        across every tenant, with none chosen. The topic the person was replying to, if Notify
+        traced it, comes first. Viewing changes nothing. The link works once and expires 7 days
+        after the `STOP`, or sooner if the suppression is lifted another way, such as `START`.
+      security: []
+      responses:
+        '200':
+          description: The subscriptions the person can keep.
+          content:
+            application/json:
+              examples:
+                publicResubscribeView: { $ref: '#/components/examples/PublicResubscribeView' }
+              schema: { $ref: '#/components/schemas/PublicResubscribeView' }
+        '404': { $ref: '#/components/responses/InvalidToken' }
+        '410': { $ref: '#/components/responses/ExpiredToken' }
+    post:
+      tags: [Public]
+      operationId: resubscribe
+      summary: Keep the chosen alerts and end the rest
+      description: |
+        A fresh opt-in by the person. In one transaction, CHOSEN:
+
+        1. unsubscribes every listed subscription the person didn't choose (`OPT_OUT`, method
+           `RESUBSCRIBE_PAGE`);
+        2. lifts the `STOP` suppression for the number and sender number;
+        3. records an `OPT_IN` consent event (method `RESUBSCRIBE_PAGE`) on each one kept.
+
+        The chosen subscriptions then resume with their filters as they were. Choosing none isn't
+        allowed: the person stays opted out by doing nothing. The link can't be used again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            examples:
+              publicResubscribe: { $ref: '#/components/examples/PublicResubscribe' }
+            schema:
+              type: object
+              required: [keepSubscriptionIds]
+              additionalProperties: false
+              properties:
+                keepSubscriptionIds:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  description: The subscriptions to keep, from the page's list.
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The chosen subscriptions are active again; the rest are unsubscribed.
+          content:
+            application/json:
+              examples:
+                publicResubscribed: { $ref: '#/components/examples/PublicResubscribed' }
+              schema: { $ref: '#/components/schemas/PublicResubscribeResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/InvalidToken' }
+        '410': { $ref: '#/components/responses/ExpiredToken' }
+        '422':
+          description: A subscription ID isn't one of the page's list.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example:
+                type: about:blank
+                title: Unprocessable Content
+                status: 422
+                detail: "The subscription 7b3d5f9a-1c2e-4a6b-8d0f-2a4c6e8b0d13 isn't on this page."
+
   /public/topics/{topicId}/manage-link:
     parameters:
       - name: topicId
@@ -1218,6 +1333,59 @@ paths:
               schema: { $ref: '#/components/schemas/PublicManageView' }
         '404': { $ref: '#/components/responses/InvalidToken' }
         '410': { $ref: '#/components/responses/ExpiredToken' }
+
+  # --------------------------------------------------------------- Settings
+  /tenant/settings:
+    get:
+      tags: [Settings]
+      operationId: getTenantSettings
+      summary: Get the tenant's settings
+      security:
+        - tenantUserAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+      responses:
+        '200':
+          description: The tenant's settings.
+          content:
+            application/json:
+              examples:
+                tenantSettings: { $ref: '#/components/examples/TenantSettings' }
+              schema: { $ref: '#/components/schemas/TenantSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Settings]
+      operationId: updateTenantSettings
+      summary: Change the tenant's settings
+      description: |
+        Only the fields sent are changed. Each change is recorded in the audit trail.
+
+        Requires the `CHOSEN_OPERATIONS_ADMIN` role for the tenant.
+      security:
+        - tenantUserAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            examples:
+              tenantSettingsUpdate: { $ref: '#/components/examples/TenantSettingsUpdate' }
+            schema:
+              $ref: '#/components/schemas/TenantSettings'
+              unevaluatedProperties: false
+      responses:
+        '200':
+          description: The updated settings.
+          content:
+            application/json:
+              examples:
+                tenantSettings: { $ref: '#/components/examples/TenantSettings' }
+              schema: { $ref: '#/components/schemas/TenantSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   # ------------------------------------------------------------ Credentials
   /credentials:
@@ -1775,15 +1943,14 @@ components:
         key: road-closures
         name: Road closure alerts
         description: Closures and major delays on provincial highways in the regions you choose.
+        notifyEventCode: ROAD_CLOSED
+        confirmationRequired: true
         pendingExpiryMinutes: 1440
-        redirectUrl: https://roads.example.com/alerts/done
         channels:
           - channel: EMAIL
-            confirmationRequired: true
             confirmationTemplate:
               notifyTemplateId: 8f14e45f-ea8b-4d1c-9b3a-2e6c7d0f5a91
           - channel: SMS
-            confirmationRequired: true
             confirmationTemplate:
               inline:
                 body: 'Reply ROADS YES to get road closure alerts by text. Up to 3 messages a week. Msg & data rates may apply. Reply STOP to cancel.'
@@ -1807,21 +1974,20 @@ components:
       summary: The road-closures topic
       value:
         id: 3f2b8c1e-6d4a-4f7e-9b21-5a8c0d7e4f10
+        tenantId: c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60
         key: road-closures
         name: Road closure alerts
         description: Closures and major delays on provincial highways in the regions you choose.
+        notifyEventCode: ROAD_CLOSED
         status: ACTIVE
+        confirmationRequired: true
         pendingExpiryMinutes: 1440
-        redirectUrl: https://roads.example.com/alerts/done
         manageUrl: https://chosen.digital.gov.bc.ca/manage/3f2b8c1e-6d4a-4f7e-9b21-5a8c0d7e4f10
         channels:
           - channel: EMAIL
-            confirmationRequired: true
             confirmationTemplate:
               notifyTemplateId: 8f14e45f-ea8b-4d1c-9b3a-2e6c7d0f5a91
-            smsKeyword: null
           - channel: SMS
-            confirmationRequired: true
             confirmationTemplate:
               inline:
                 body: 'Reply ROADS YES to get road closure alerts by text. Up to 3 messages a week. Msg & data rates may apply. Reply STOP to cancel.'
@@ -1848,16 +2014,17 @@ components:
       value:
         items:
           - id: 3f2b8c1e-6d4a-4f7e-9b21-5a8c0d7e4f10
+            tenantId: c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60
             key: road-closures
             name: Road closure alerts
             description: Closures and major delays on provincial highways in the regions you choose.
+            notifyEventCode: ROAD_CLOSED
             status: ACTIVE
+            confirmationRequired: true
             pendingExpiryMinutes: 1440
-            redirectUrl: https://roads.example.com/alerts/done
             manageUrl: https://chosen.digital.gov.bc.ca/manage/3f2b8c1e-6d4a-4f7e-9b21-5a8c0d7e4f10
             channels:
               - channel: SMS
-                confirmationRequired: true
                 confirmationTemplate:
                   inline:
                     body: 'Reply ROADS YES to get road closure alerts by text. Up to 3 messages a week. Msg & data rates may apply. Reply STOP to cancel.'
@@ -1883,17 +2050,18 @@ components:
       value:
         status: ARCHIVED
     TopicChannelSms:
-      summary: Offer the topic by SMS, with double opt-in
+      summary: Offer the topic by SMS, with its confirmation text
       value:
-        confirmationRequired: true
         confirmationTemplate:
           inline:
             body: 'Reply ROADS YES to get road closure alerts by text. Up to 3 messages a week. Msg & data rates may apply. Reply STOP to cancel.'
         smsKeyword: ROADS
+        optOutReplyTemplate:
+          inline:
+            body: "You won't get road closure texts any more. To choose other alerts: ((manageUrl))"
     TopicChannelEmail:
       summary: Offer the topic by email, using a Notify template
       value:
-        confirmationRequired: true
         confirmationTemplate:
           notifyTemplateId: 8f14e45f-ea8b-4d1c-9b3a-2e6c7d0f5a91
     FilterFieldCreate:
@@ -2261,6 +2429,15 @@ components:
         nextCursor: null
 
     # ------------------------------------------------------ Recipients
+    RecipientQueryByEvent:
+      summary: Notify is emailing for the tenant's ROAD_CLOSED event
+      value:
+        tenantId: c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60
+        notifyEventCode: ROAD_CLOSED
+        channel: EMAIL
+        filters:
+          region: [kamloops]
+          highway: ['5']
     RecipientQuery:
       summary: Notify is texting a Victoria closure on Highway 1
       value:
@@ -2301,8 +2478,13 @@ components:
         providerMessageId: 0f3c8a1e-52b7-4d96-a8e4-7b2d9c6f1a35
         providerOptOutApplied: false
         receivedAt: '2026-11-25T02:15:36Z'
+        inReplyTo:
+          providerMessageId: 7d2b9e4a-0c61-4f83-b5a7-2e9c4d6f8a10
+          notificationId: 2c6e8a0b-4d7f-4a91-b3c5-7e9a1c3e5b28
+          tenantId: c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60
+          notifyEventCode: ROAD_CLOSED
     InboundSmsStop:
-      summary: The person texts STOP
+      summary: The person replies STOP to a road closure alert
       value:
         eventId: 83d5f7a9-1b4c-4e6f-a08b-0e2a4c6e8f39
         from: '+12505550147'
@@ -2310,18 +2492,34 @@ components:
         body: STOP
         provider: AWS
         providerMessageId: 4a9e2c7b-1d58-4f3a-b6c0-9e8d7f2a5b14
-        providerOptOutApplied: true
+        providerOptOutApplied: false
         receivedAt: '2026-11-18T03:12:08Z'
+        inReplyTo:
+          providerMessageId: 9b4d1f6c-2e83-4a05-87c9-4f1e6a8c0b32
+          notificationId: 5e8a0c2d-6f9b-4c13-a5d7-9a1c3e5b7d40
+          tenantId: c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60
+          notifyEventCode: ROAD_CLOSED
+    InboundSmsStopUntraced:
+      summary: The person texts STOP without replying to a message Notify sent
+      value:
+        eventId: 95e7a9b1-3c5d-4f70-b2e4-1f3b5d7f9a42
+        from: '+12505550168'
+        to: '+12505550100'
+        body: STOP
+        provider: AWS
+        providerMessageId: 6c1f3a8d-4e70-4b92-a1d6-8b3e5f7a9c25
+        providerOptOutApplied: false
+        receivedAt: '2026-11-19T21:40:55Z'
     InboundSmsResultKeywordOff:
       summary: Unsubscribed from road-closures and replied
       value:
         outcome: KEYWORD_OPT_OUT
         replySent: true
     InboundSmsResultStop:
-      summary: Suppressed; the provider already replied
+      summary: Suppressed, and CHOSEN's STOP message sent with the link to keep some alerts
       value:
         outcome: STOP_APPLIED
-        replySent: false
+        replySent: true
     DeliveryEventHardBounce:
       summary: An email address that no longer exists
       value:
@@ -2365,12 +2563,35 @@ components:
       summary: Confirmed; the page sends the person back to the tenant's app
       value:
         status: ACTIVE
-        redirectUrl: https://roads.example.com/alerts/done
+        redirectUrl: https://roads.example.com/alerts/done?topic=road-closures&result=confirmed
     PublicUnsubscribed:
       summary: Unsubscribed; the page sends the person back to the tenant's app
       value:
         status: UNSUBSCRIBED
-        redirectUrl: https://roads.example.com/alerts/done
+        redirectUrl: https://roads.example.com/alerts/done?topic=road-closures&result=unsubscribed
+    PublicResubscribeView:
+      summary: After STOP, two alerts the person could keep
+      value:
+        maskedAddress: '+1250***0147'
+        expiresAt: '2026-11-25T03:12:08Z'
+        subscriptions:
+          - id: 1a4f6c8e-3b5d-4f71-9a28-6c0e2b4d8f13
+            tenantName: Road Conditions Service
+            topicName: Road closure alerts
+            topicDescription: Closures and major delays on provincial highways in the regions you choose.
+          - id: 7b3d5f9a-1c2e-4a6b-8d0f-2a4c6e8b0d12
+            tenantName: Road Conditions Service
+            topicName: Ferry terminal delays
+            topicDescription: null
+    PublicResubscribe:
+      summary: Keep road closure alerts only
+      value:
+        keepSubscriptionIds: [1a4f6c8e-3b5d-4f71-9a28-6c0e2b4d8f13]
+    PublicResubscribed:
+      summary: One kept, one ended
+      value:
+        kept: 1
+        unsubscribed: 1
     PublicManageView:
       summary: The person's subscriptions with this tenant
       value:
@@ -2613,6 +2834,16 @@ components:
         status: SUSPENDED
         createdAt: '2026-10-15T16:20:00Z'
 
+    TenantSettings:
+      summary: The road conditions tenant's settings
+      value:
+        redirectUrl: https://roads.example.com/alerts/done
+        defaultPendingExpiryMinutes: 1440
+    TenantSettingsUpdate:
+      summary: Give people two days to confirm, by default
+      value:
+        defaultPendingExpiryMinutes: 2880
+
   schemas:
     # ------------------------------------------------------------ Shared
     Channel:
@@ -2731,65 +2962,174 @@ components:
           type: [array, 'null']
           items: { type: string, maxLength: 200 }
           description: If set, chosen values must come from this list. If `null`, any text is accepted.
-    ConfirmationTemplate:
+    NotifyTemplateReference:
       type: object
-      description: The confirmation message. Give either a Notify template ID or inline content.
+      required: [notifyTemplateId]
+      properties:
+        notifyTemplateId:
+          type: string
+          description: The ID of a template already set up in Notify for the tenant.
+      additionalProperties: false
+    EmailConfirmationTemplate:
+      description: The confirmation email. Give either a Notify template ID or inline content.
       oneOf:
-        - type: object
-          required: [notifyTemplateId]
-          properties:
-            notifyTemplateId:
-              type: string
-              description: The ID of a template already set up in Notify for the tenant.
-          additionalProperties: false
+        - $ref: '#/components/schemas/NotifyTemplateReference'
         - type: object
           required: [inline]
           properties:
             inline:
               type: object
-              description: The message itself, for tenants that don't keep it as a Notify template.
+              description: The email itself, for tenants that don't keep it as a Notify template.
               required: [body]
               properties:
                 subject:
                   type: string
                   maxLength: 200
-                  description: The email subject line. Email only.
+                  description: The email's subject line.
                 body:
                   type: string
                   maxLength: 5000
-                  description: |
-                    Email: must include `((confirmUrl))`, where CHOSEN inserts the link.
-                    SMS: must tell the person to reply `YES`, or `<keyword> YES`;
-                    `((confirmUrl))` is optional.
+                  description: The email's text. Must include `((confirmUrl))`, where CHOSEN inserts the confirmation link.
+              additionalProperties: false
           additionalProperties: false
-    TopicChannelSettings:
+    SmsConfirmationTemplate:
+      description: The confirmation text. Give either a Notify template ID or inline content.
+      oneOf:
+        - $ref: '#/components/schemas/NotifyTemplateReference'
+        - type: object
+          required: [inline]
+          properties:
+            inline:
+              type: object
+              description: The text itself, for tenants that don't keep it as a Notify template.
+              required: [body]
+              properties:
+                body:
+                  type: string
+                  maxLength: 5000
+                  description: The text message. Must tell the person to reply `YES`, or `<keyword> YES`; `((confirmUrl))` is optional.
+              additionalProperties: false
+          additionalProperties: false
+    EmailMessageTemplate:
+      description: |
+        An email CHOSEN sends through Notify. Give either a Notify template ID or inline content.
+        CHOSEN fills in `((topicName))`, `((manageUrl))` and `((unsubscribeUrl))`.
+      oneOf:
+        - $ref: '#/components/schemas/NotifyTemplateReference'
+        - type: object
+          required: [inline]
+          properties:
+            inline:
+              type: object
+              description: The email itself, for tenants that don't keep it as a Notify template.
+              required: [subject, body]
+              properties:
+                subject:
+                  type: string
+                  maxLength: 200
+                  description: The email's subject line.
+                body:
+                  type: string
+                  maxLength: 5000
+                  description: The email's text.
+              additionalProperties: false
+          additionalProperties: false
+    SmsMessageTemplate:
+      description: |
+        A text CHOSEN sends through Notify. Give either a Notify template ID or inline content.
+        CHOSEN fills in `((topicName))`, `((keyword))` and `((manageUrl))`.
+      oneOf:
+        - $ref: '#/components/schemas/NotifyTemplateReference'
+        - type: object
+          required: [inline]
+          properties:
+            inline:
+              type: object
+              description: The text itself, for tenants that don't keep it as a Notify template.
+              required: [body]
+              properties:
+                body:
+                  type: string
+                  maxLength: 1600
+                  description: The text message.
+              additionalProperties: false
+          additionalProperties: false
+    EmailChannelSettings:
       type: object
+      description: Settings for offering a topic by email.
       properties:
-        confirmationRequired:
-          type: boolean
-          default: true
-          description: |
-            Double opt-in for this channel. If `true`, new subscriptions on this channel stay
-            `PENDING` until the person confirms (email: the link; SMS: a `YES` reply or the link),
-            and expire after the topic's `pendingExpiryMinutes`. Changing it affects only new
-            subscriptions.
         confirmationTemplate:
-          description: The message CHOSEN sends to ask the person to confirm. Required when `confirmationRequired` is `true`.
-          $ref: '#/components/schemas/ConfirmationTemplate'
+          description: The email CHOSEN sends to ask the person to confirm. Required when the topic's `confirmationRequired` is `true`.
+          $ref: '#/components/schemas/EmailConfirmationTemplate'
+        welcomeTemplate:
+          description: Optional. The email CHOSEN sends when a subscription becomes `ACTIVE`. Leave it out to send nothing.
+          $ref: '#/components/schemas/EmailMessageTemplate'
+    SmsChannelSettings:
+      type: object
+      description: Settings for offering a topic by SMS.
+      required: [smsKeyword]
+      properties:
+        confirmationTemplate:
+          description: The text CHOSEN sends to ask the person to confirm. Required when the topic's `confirmationRequired` is `true`.
+          $ref: '#/components/schemas/SmsConfirmationTemplate'
+        welcomeTemplate:
+          description: Optional. The text CHOSEN sends when a subscription becomes `ACTIVE`. Leave it out to send nothing.
+          $ref: '#/components/schemas/SmsMessageTemplate'
+        optOutReplyTemplate:
+          description: |
+            Optional. The reply CHOSEN sends when someone texts `<keyword> OFF`. Leave it out to
+            use CHOSEN's default: "You won't get ((topicName)) texts any more."
+          $ref: '#/components/schemas/SmsMessageTemplate'
         smsKeyword:
-          type: [string, 'null']
+          type: string
           pattern: '^[A-Z0-9]{2,10}$'
-          description: SMS only. Unique across CHOSEN. A subscriber texts `<keyword> YES` to confirm a pending subscription to this topic, and `<keyword> OFF` to unsubscribe from it.
+          description: |
+            The topic's keyword, unique across CHOSEN. A subscriber texts `<keyword> YES` to
+            confirm a pending subscription to this topic, and `<keyword> OFF` to unsubscribe from
+            it. Can't be a system keyword (`STOP`, `START`, `HELP`, `INFO`, `YES`) or a provider's
+            reserved opt-out word.
           examples: [ROADS]
-    TopicChannel:
+    TopicChannelSettings:
+      description: |
+        The settings for the channel named in the path: email settings for `EMAIL`, SMS settings
+        for `SMS`. A body that doesn't match the path's channel is refused.
+      oneOf:
+        - $ref: '#/components/schemas/EmailChannelSettings'
+          unevaluatedProperties: false
+        - $ref: '#/components/schemas/SmsChannelSettings'
+          unevaluatedProperties: false
+    EmailChannel:
       allOf:
         - type: object
           required: [channel]
           properties:
             channel:
-              $ref: '#/components/schemas/Channel'
+              type: string
+              const: EMAIL
               description: The channel these settings are for. A topic has at most one entry per channel.
-        - $ref: '#/components/schemas/TopicChannelSettings'
+        - $ref: '#/components/schemas/EmailChannelSettings'
+      unevaluatedProperties: false
+    SmsChannel:
+      allOf:
+        - type: object
+          required: [channel]
+          properties:
+            channel:
+              type: string
+              const: SMS
+              description: The channel these settings are for. A topic has at most one entry per channel.
+        - $ref: '#/components/schemas/SmsChannelSettings'
+      unevaluatedProperties: false
+    TopicChannel:
+      description: One channel the topic is offered on, with its settings. Which settings apply depends on `channel`.
+      oneOf:
+        - $ref: '#/components/schemas/EmailChannel'
+        - $ref: '#/components/schemas/SmsChannel'
+      discriminator:
+        propertyName: channel
+        mapping:
+          EMAIL: '#/components/schemas/EmailChannel'
+          SMS: '#/components/schemas/SmsChannel'
     TopicCreate:
       type: object
       required: [key, name, channels]
@@ -2805,19 +3145,31 @@ components:
           type: string
           maxLength: 2000
           description: A sentence or two telling subscribers what they'll get. Shown on the hosted pages.
+        notifyEventCode:
+          type: [string, 'null']
+          minLength: 1
+          description: >-
+            The code of one of the tenant's Notify event types, e.g. `ROAD_CLOSED`. When Notify sends
+            for that event, it finds this topic by the code. Unique within the tenant: an event type
+            has at most one topic, and a topic at most one event type. Leave it out for a topic the
+            tenant's apps name by `key`.
+        confirmationRequired:
+          type: boolean
+          default: true
+          description: |
+            Double opt-in, for every channel of the topic. If `true`, new subscriptions stay
+            `PENDING` until the person confirms (the link in the email; replying `YES`, or
+            `<keyword> YES`, or the link for SMS) and expire after `pendingExpiryMinutes`. Each
+            channel then needs a `confirmationTemplate`. Changing it affects only new subscriptions.
         pendingExpiryMinutes:
-          type: integer
+          type: [integer, 'null']
           minimum: 5
           maximum: 10080
-          default: 1440
           description: |
-            How long a person has to confirm, on any channel that requires confirmation. A
-            subscription not confirmed in time becomes `EXPIRED` and is never sent to. Default 1440
-            (24 hours); at most 10080 (7 days).
-        redirectUrl:
-          type: [string, 'null']
-          format: uri
-          description: Where the hosted pages send the person after they confirm or unsubscribe, usually back to the tenant's app. If empty, CHOSEN shows its own page.
+            How long a person has to confirm, when the topic requires confirmation. A
+            subscription not confirmed in time becomes `EXPIRED` and is never sent to. At most
+            10080 (7 days). Leave it out, or `null`, to use the tenant's
+            `defaultPendingExpiryMinutes`.
         channels:
           type: array
           minItems: 1
@@ -2839,15 +3191,18 @@ components:
           type: string
           maxLength: 2000
           description: What subscribers will get. Shown on the hosted pages.
+        notifyEventCode:
+          type: [string, 'null']
+          minLength: 1
+          description: The Notify event type this topic is sent for. `null` to unlink it.
+        confirmationRequired:
+          type: boolean
+          description: Double opt-in for every channel. Turning it on needs a `confirmationTemplate` on each channel. Affects only new subscriptions.
         pendingExpiryMinutes:
-          type: integer
+          type: [integer, 'null']
           minimum: 5
           maximum: 10080
-          description: How long a person has to confirm. Applies to subscriptions created from now on.
-        redirectUrl:
-          type: [string, 'null']
-          format: uri
-          description: Where the hosted pages send the person afterwards. `null` to use CHOSEN's own page.
+          description: How long a person has to confirm. `null` to use the tenant's default. Applies to subscriptions created from now on.
         status:
           $ref: '#/components/schemas/TopicStatus'
           description: Set to `ARCHIVED` to stop offering the topic, or `ACTIVE` to bring it back.
@@ -2855,12 +3210,19 @@ components:
       allOf:
         - $ref: '#/components/schemas/TopicCreate'
         - type: object
-          required: [id, status, createdAt, updatedAt]
+          required: [id, tenantId, status, createdAt, updatedAt]
           properties:
             id:
               type: string
               format: uuid
               description: CHOSEN's ID for the topic. The fixed "manage subscriptions" link uses it.
+            tenantId:
+              type: string
+              readOnly: true
+              description: >-
+                The CSTAR tenant ID of the tenant that owns the topic, the same one Notify uses. Set
+                from the caller's credential when the topic is created, never from the request, and
+                it can't change.
             status: { $ref: '#/components/schemas/TopicStatus' }
             manageUrl:
               type: string
@@ -3105,7 +3467,7 @@ components:
           description: What happened.
         method:
           type: string
-          enum: [WEB_FORM, ASSISTED, API, IMPORT, CONFIRM_LINK, SMS_REPLY, UNSUBSCRIBE_LINK, ONE_CLICK, MANAGE_PAGE, SMS_KEYWORD, SYSTEM]
+          enum: [WEB_FORM, ASSISTED, API, IMPORT, CONFIRM_LINK, SMS_REPLY, UNSUBSCRIBE_LINK, ONE_CLICK, MANAGE_PAGE, SMS_KEYWORD, RESUBSCRIBE_PAGE, SYSTEM]
           description: How it happened, e.g. the tenant's form, a reply to a text, or CHOSEN itself (`SYSTEM`, for expiry).
         text:
           type: [string, 'null']
@@ -3169,14 +3531,24 @@ components:
     # -------------------------------------------------------- Recipients
     RecipientQuery:
       type: object
-      required: [tenantId, topicKey, channel]
+      required: [tenantId, channel]
+      description: Names the topic by exactly one of `topicKey` and `notifyEventCode`.
+      oneOf:
+        - required: [topicKey]
+          not: { required: [notifyEventCode] }
+        - required: [notifyEventCode]
+          not: { required: [topicKey] }
       properties:
         tenantId:
           type: string
           description: The CSTAR tenant ID that Notify is sending for.
         topicKey:
           $ref: '#/components/schemas/TopicKey'
-          description: The topic the message is about.
+          description: The topic the message is about. Send this or `notifyEventCode`.
+        notifyEventCode:
+          type: string
+          minLength: 1
+          description: The tenant's Notify event type being sent, which picks the topic linked to it. Send this or `topicKey`.
         channel:
           $ref: '#/components/schemas/Channel'
           description: The channel Notify is sending on.
@@ -3257,17 +3629,38 @@ components:
         provider:
           type: string
           description: The SMS provider that received the text.
-          examples: [ACS, AWS, TWILIO]
+          examples: [AWS]
         providerMessageId:
           type: string
           description: The provider's ID for the text, for tracing.
         providerOptOutApplied:
           type: boolean
-          description: The provider reports it has already opted the number out (or back in).
+          description: The provider reports it has already opted the number out (or back in). `false` while opt-outs are self-managed.
         receivedAt:
           type: string
           format: date-time
-          description: When the provider received the text.
+          description: When the provider received the text. Texts can arrive out of order, so CHOSEN orders a number's `STOP` and `START` by this time.
+        inReplyTo:
+          type: object
+          description: |
+            The message the person replied to, when Notify could match it: the provider gave the
+            ID of the message being answered (AWS's `previousPublishedMessageId`) and Notify sent
+            that message. Left out when there's no such ID or Notify didn't send it, for example
+            a text that doesn't answer anything.
+          required: [providerMessageId, notificationId, tenantId]
+          properties:
+            providerMessageId:
+              type: string
+              description: The provider's ID for the message being answered.
+            notificationId:
+              type: string
+              description: Notify's ID for the notification that message belonged to. CHOSEN keeps it for each confirmation it sends, so it can match a plain `YES`.
+            tenantId:
+              type: string
+              description: The CSTAR tenant ID the message was sent for.
+            notifyEventCode:
+              type: [string, 'null']
+              description: The tenant's event code, if Notify sent the message for an event. CHOSEN finds the topic from it.
     InboundSmsResult:
       type: object
       required: [outcome]
@@ -3348,7 +3741,52 @@ components:
         redirectUrl:
           type: [string, 'null']
           format: uri
-          description: The topic's redirect, if it has one; otherwise the page shows its own message.
+          description: |
+            The tenant's `redirectUrl`, with `topic` (the topic's key) and `result` (`confirmed` or
+            `unsubscribed`) added to its query string. `null` if the tenant hasn't set one; the page
+            then shows its own message.
+    PublicResubscribeView:
+      type: object
+      description: What the page linked from CHOSEN's STOP reply shows.
+      required: [maskedAddress, expiresAt, subscriptions]
+      properties:
+        maskedAddress:
+          type: string
+          description: The phone number with most of it hidden.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the link stops working.
+        subscriptions:
+          type: array
+          description: The number's `ACTIVE` SMS subscriptions, across every tenant, with the traced topic first.
+          items:
+            type: object
+            required: [id, tenantName, topicName]
+            properties:
+              id:
+                type: string
+                format: uuid
+                description: The subscription's ID, sent back to keep it.
+              tenantName:
+                type: string
+                description: The name of the service the subscription is with.
+              topicName:
+                type: string
+                description: The topic's name.
+              topicDescription:
+                type: [string, 'null']
+                description: The topic's description, if it has one.
+    PublicResubscribeResult:
+      type: object
+      required: [kept, unsubscribed]
+      properties:
+        kept:
+          type: integer
+          description: How many subscriptions are active again.
+        unsubscribed:
+          type: integer
+          description: How many of the listed subscriptions were ended because the person didn't choose them.
     PublicManageView:
       type: object
       description: What the manage page shows the signed-in person.
@@ -3392,6 +3830,27 @@ components:
                 type: array
                 description: The topic's filter fields, so the page can offer the choices.
                 items: { $ref: '#/components/schemas/FilterField' }
+
+    # ---------------------------------------------------------- Settings
+    TenantSettings:
+      type: object
+      description: Settings that apply to all of the tenant's topics.
+      properties:
+        redirectUrl:
+          type: [string, 'null']
+          format: uri
+          pattern: '^https://'
+          description: |
+            Where CHOSEN's hosted pages send the person after they confirm or unsubscribe, usually
+            back to the tenant's app. CHOSEN adds `topic` and `result` to the query string. Must be
+            `https`. The pages only ever redirect to this saved URL, never to one carried in a
+            link. `null` to show CHOSEN's own page.
+        defaultPendingExpiryMinutes:
+          type: integer
+          minimum: 5
+          maximum: 10080
+          default: 1440
+          description: How long a person has to confirm, for topics that don't set their own `pendingExpiryMinutes`. Default 1440 (24 hours).
 
     # ------------------------------------------------------- Credentials
     ApiClient:

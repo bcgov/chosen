@@ -13,13 +13,13 @@ This is the first draft of the Common Hosted Subscription for Event Notification
 | # | Decision |
 |---|---|
 | 1 | A subscriber chooses **topics**. Each topic declares its own **filter fields**, which makes the model generic. Phase 1 supports exact matches; a field can take several values. Phase 2 adds numeric thresholds. |
-| 2 | The concept is called a **topic**, not an event, so it isn't tied one-to-one to a Notify event type. |
+| 2 | The concept is called a **topic**, not an event. A topic can be linked to one of the tenant's Notify event types, at most one each way, so Notify can find the topic when it sends for that event. A topic with no event type is named by its key. |
 | 3 | CHOSEN stores **verified addresses**, plus an optional external subject ID. It doesn't look up identities from other systems. |
-| 4 | `STOP` opts a number out of everything sent from that sender number. Topic keywords (e.g. `ROADS OFF`) and links hosted by CHOSEN opt out of one topic. |
+| 4 | `STOP` opts a number out of everything sent from that sender number. Opt-outs are self-managed at the provider, so CHOSEN enforces the block and replies, with a link where the person can choose alerts to keep. Topic keywords (e.g. `ROADS OFF`) and links hosted by CHOSEN opt out of one topic. |
 | 5 | Notify owns the phone numbers and receives inbound texts. It forwards them to CHOSEN as webhooks, and CHOSEN never connects to an SMS provider. |
 | 6 | Unsubscribe links for each recipient, plus a "manage subscriptions" page for each topic. |
 | 7 | `get_recipients` leaves out anyone opted out or suppressed; Notify doesn't filter. |
-| 8 | Confirm and unsubscribe pages are hosted by CHOSEN, with an optional redirect for each topic. |
+| 8 | Confirm and unsubscribe pages are hosted by CHOSEN, with an optional redirect for each tenant, not each topic. |
 | 9 | REST with an OpenAPI spec is the source of truth, plus a thin MCP layer for Notify. |
 | 10 | Multi-tenant, aligned with CSTAR. A **contact belongs to one tenant**: the same address used with two tenants is two contacts. |
 | 11 | One subscription per contact and topic. Several filter values sit on that one subscription, and the API can change them without resubscribing. |
@@ -44,6 +44,7 @@ erDiagram
     subscription ||--o{ consent_event : "history of"
     contact ||--o{ action_token : "issued to"
     inbound_message ||--o{ consent_event : causes
+    suppression ||--o{ action_token : "STOP page for"
 
     tenant {
         uuid id PK
@@ -51,6 +52,8 @@ erDiagram
         varchar name
         varchar slug UK
         varchar status FK
+        varchar redirect_url "https; hosted pages send people here"
+        int default_pending_expiry_minutes
     }
     api_client {
         uuid id PK
@@ -69,19 +72,23 @@ erDiagram
         uuid id PK
         uuid tenant_id FK
         varchar key "unique per tenant"
+        varchar notify_event_code "optional; unique per tenant"
+        boolean confirmation_required "double opt-in, every channel"
         varchar name
-        int pending_expiry_minutes
-        varchar redirect_url
+        int pending_expiry_minutes "null = the tenant's default"
         varchar status FK
     }
     topic_channel {
         uuid id PK
         uuid topic_id FK
         varchar channel FK "EMAIL or SMS"
-        boolean confirmation_required "double opt-in"
         varchar confirmation_template_id "Notify template"
         text confirmation_template_inline
-        varchar sms_keyword "e.g. ROADS, unique"
+        varchar welcome_template_id "optional"
+        text welcome_template_inline
+        varchar opt_out_reply_template_id "SMS only, optional"
+        text opt_out_reply_template_inline
+        varchar sms_keyword "e.g. ROADS; unique; SMS only, required"
     }
     filter_field {
         uuid id PK
@@ -144,11 +151,13 @@ erDiagram
     }
     action_token {
         uuid id PK
-        uuid contact_id FK
+        uuid contact_id FK "empty for RESUBSCRIBE"
         uuid subscription_id FK
-        varchar purpose FK "CONFIRM or MANAGE"
+        uuid suppression_id FK "RESUBSCRIBE only"
+        varchar purpose FK "CONFIRM MANAGE RESUBSCRIBE"
         varchar token_hash UK
         varchar sender "SMS CONFIRM: number it was sent from"
+        varchar notify_notification_id "SMS CONFIRM: Notify's ID for the send"
         timestamptz expires_at
         timestamptz used_at
     }
@@ -161,6 +170,9 @@ erDiagram
         bytea body_encrypted
         smallint key_version
         varchar outcome
+        varchar reply_to_notification_id "traced by Notify"
+        varchar reply_to_tenant_id "CSTAR ID, traced by Notify"
+        varchar reply_to_event_code "traced by Notify"
         timestamptz received_at
     }
     audit_event {
@@ -180,6 +192,9 @@ erDiagram
 ### Tenants and topics
 
 **`tenant`**: a service that uses CHOSEN. `external_id` holds the CSTAR tenant ID, the same one Notify uses, so the two systems agree on who a tenant is. A tenant's services call as one of its `api_client` rows and see only its own data.
+- **Settings**, changed by tenant staff in CHOSEN's UI (`/tenant/settings`) and recorded in `audit_event`:
+  - `redirect_url`: where the hosted pages send the person after they confirm or unsubscribe, for every topic. CHOSEN adds `topic` and `result` to the query string. It must be `https`, and the pages only redirect to this saved value, never to a URL carried in a link, so they can't be used to send people to other sites. If it's empty, CHOSEN shows its own page.
+  - `default_pending_expiry_minutes`: the confirmation window for topics that don't set their own; 1440 unless changed.
 
 **`api_client`**: a set of client credentials that may call CHOSEN's API, and who it calls as.
 - **Issued inside CHOSEN.** A tenant admin, or an operator for a system client, asks CHOSEN for credentials. CHOSEN has the API Services Portal issue them for CHOSEN's gateway, then saves a row here. The response carries the client secret once; **it is never stored**.
@@ -191,13 +206,18 @@ erDiagram
 - Issuing, rotating and revoking are recorded in `audit_event`.
 
 **`topic`**: something a person can subscribe to, such as road-closure alerts. Its `key` is what apps and Notify pass to the API, and it's unique within a tenant.
-- `pending_expiry_minutes`: how long an unconfirmed subscription waits before it becomes `EXPIRED`, on any channel that requires confirmation.
-- `redirect_url`: where CHOSEN's hosted pages send the person afterwards. If it's empty, CHOSEN shows its own page.
+- `notify_event_code`: optional, the code of one of the tenant's Notify event types, such as `ROAD_CLOSED`. Notify's event codes are unique within a tenant, and so is this column (a partial unique index on `(tenant_id, notify_event_code)` where it's set), so an event type maps to at most one topic and a topic to at most one event type. When Notify sends for an event, it passes the code to `get_recipients` instead of a topic key. Filter fields work the same either way: the event's values are the filters.
+- `tenant_id` is set from the caller's credential when the topic is created, never from the request body, and never changes. The API returns it as `tenantId`, the tenant's CSTAR ID (`external_id`).
+- `confirmation_required`: double opt-in, set for the whole topic rather than per channel. New subscriptions stay `PENDING` until the person confirms: by the link for email, and by replying `YES` (or `<keyword> YES`) or the link for SMS. Each channel then needs a confirmation template. Changing it affects only new subscriptions.
+- `pending_expiry_minutes`: how long an unconfirmed subscription waits before it becomes `EXPIRED`, when the topic requires confirmation. Empty means the tenant's `default_pending_expiry_minutes`.
 
 **`topic_channel`**: which channels a topic offers, and the settings for each.
-- **`confirmation_required`:** double opt-in, set per channel so a topic can, for example, confirm SMS but not email. New subscriptions on that channel stay `PENDING` until the person confirms: by the link for email, and by replying `YES` (or `<keyword> YES`) or the link for SMS. Changing it affects only new subscriptions.
-- **Confirmation template:** either a Notify template ID or inline text. Required when `confirmation_required` is on.
-- **`sms_keyword`:** used for topic opt-out (`ROADS OFF`). Keywords are **unique across all of CHOSEN**, so every sender number recognises every topic keyword. `ROADS OFF` means the same topic whichever number it's sent to, so an inbound text can be matched to a topic without knowing which tenant it's for. Keywords are claimed first come, first served, and can't be one of the system keywords below or any provider's reserved word (`STOP`, `END`, `CANCEL`, `QUIT`, `UNSUBSCRIBE`, `START`, `HELP`, `INFO`, `YES`, …).
+- **Confirmation template:** either a Notify template ID or inline text, for each channel, because an email and a text need different wording. Required when the topic's `confirmation_required` is on.
+- **Welcome template** (optional, either channel): sent when a subscription becomes `ACTIVE`. Without one, nothing is sent.
+- **Opt-out reply template** (optional, SMS): the reply to `<keyword> OFF`. Without one, CHOSEN sends its default, "You won't get ((topicName)) texts any more."
+- Every template is either a Notify template ID or inline text. CHOSEN sends them through Notify, as the topic's tenant.
+- **CHOSEN's own messages:** the replies to `STOP`, `START` and `HELP` are the same for every tenant, because those keywords cover every tenant on the number. They're CHOSEN configuration, not tenant settings. The STOP reply carries the link to the re-subscribe page.
+- **`sms_keyword`:** required for an SMS channel and empty for an email channel, enforced with a check constraint (`(channel = 'SMS') = (sms_keyword IS NOT NULL)`). Used for topic opt-out (`ROADS OFF`). Keywords are **unique across all of CHOSEN**, so every sender number recognises every topic keyword. `ROADS OFF` means the same topic whichever number it's sent to, so an inbound text can be matched to a topic without knowing which tenant it's for. Keywords are claimed first come, first served, and can't be one of the system keywords below or any provider's reserved word (`STOP`, `END`, `CANCEL`, `QUIT`, `UNSUBSCRIBE`, `START`, `HELP`, `INFO`, `YES`, …).
 - The keyword is also used for SMS confirmation: `ROADS YES` confirms a pending subscription to that topic.
 - **System keywords are separate:** `STOP`, `START`, `HELP`, `INFO` and `YES` behave the same on every number and belong to no topic.
 - **A plain `YES`** confirms the pending subscription whose confirmation was sent to that phone from that sender number (`action_token.sender`). If several match, for example on a short code shared by tenants, nothing is confirmed and CHOSEN asks the person to reply `<keyword> YES`. Confirming the wrong subscription would be worse than asking.
@@ -220,6 +240,7 @@ erDiagram
 - The channel comes from the contact.
 - Statuses: `PENDING` → `ACTIVE` → `UNSUBSCRIBED`, or `PENDING` → `EXPIRED`.
 - A `STOP` doesn't change the subscription. It adds a `suppression` instead, so `START` brings everything back as it was.
+- **The re-subscribe page** (linked from CHOSEN's STOP reply) lists the number's `ACTIVE` SMS subscriptions across every tenant. The person picks the ones to keep. In one transaction, CHOSEN unsubscribes the rest, lifts the suppression, and records consent events with method `RESUBSCRIBE_PAGE`. Unsubscribing the others first is what stops lifting the suppression from restarting every tenant's alerts. CHOSEN can't end subscriptions at the time of the STOP, because it doesn't know which topics are sent from which number.
 
 **`subscription_filter_value`**: one row for each value a subscriber chose. Filter values can be changed later through the API or the manage page without resubscribing; each change is recorded as a `FILTERS_CHANGED` consent event, for example two rows for `region = victoria` and `region = nanaimo`.
 - A field with no rows matches anything.
@@ -237,7 +258,7 @@ erDiagram
 | Email spam complaint | the tenant whose email was reported | empty | That tenant only |
 | Manual, by a tenant admin | that tenant | empty, or a sender number | That tenant only |
 
-- `START` lifts a STOP by setting `lifted_at`; rows are never deleted.
+- `START`, or the re-subscribe page, lifts a STOP by setting `lifted_at`; rows are never deleted. Inbound texts can arrive out of order, so a number's `STOP` and `START` are applied in the order the provider received them.
 - Tenants can see that one of their own contacts is suppressed, but not why, or for which other services.
 
 **`consent_event`**: append-only proof of every change to a subscription, including filter changes (`FILTERS_CHANGED`). It records who did it, how (API, link, keyword, STOP, admin), what wording they were shown, when, and from which IP address. The wording is optional on `subscribe`, so `consent_text` is null when the LOB app doesn't send it; for confirmations, it's the message CHOSEN sent. This is what we produce if anyone asks for evidence of consent.
@@ -245,12 +266,15 @@ erDiagram
 **`inbound_message`**: each inbound text forwarded by Notify.
 - `notify_event_id` is unique, so a webhook delivered twice is processed only once.
 - `outcome` records what CHOSEN did with the text, for example `STOP_APPLIED`, `KEYWORD_OPT_OUT`, `CONFIRMED` or `UNRECOGNISED`.
+- **Tracing:** when the person replied to a message Notify sent, Notify matches the provider's ID for it (AWS's `previousPublishedMessageId`) to its own record of the send, and passes the notification ID, tenant and event code. CHOSEN stores them in the `reply_to_*` columns, matches a plain `YES` to the confirmation it answers, and puts the traced topic first on the re-subscribe page. Tracing never narrows `STOP`. The columns are empty when nothing was traced.
 
 ### Tokens and audit
 
 **`action_token`**: short-lived links, stored only as a hash of the token:
 - `CONFIRM`: confirms a subscription, by the link or, for SMS, by a `YES` reply. Single use, and expires with the pending subscription. For SMS, `sender` records the number the confirmation was sent from, so a plain `YES` can be matched to it.
 - `MANAGE`: signs in to the manage page. It can be used repeatedly for 30 minutes, because the page makes several calls with it.
+- `RESUBSCRIBE`: the link in CHOSEN's STOP reply. It belongs to a `suppression`, not a contact, because the page spans tenants. Single use, and it expires after 7 days or when the suppression is lifted.
+- For SMS `CONFIRM`, `notify_notification_id` is Notify's ID for the confirmation send, so a traced `YES` can be matched to it exactly.
 
 **Unsubscribe links are not stored in a table.** `get_recipients` would otherwise write a row for every recipient on every send. Each link instead carries a signed value made from the subscription ID and its `token_version`. CHOSEN checks the signature when the link is used. Increasing `token_version` cancels all of that subscription's old links.
 
@@ -262,7 +286,7 @@ erDiagram
 
 ## How `get_recipients` uses this
 
-Notify calls `get_recipients(topic, channel, filters, sender)`. `sender` is the SMS number Notify will send from. CHOSEN returns contacts that meet all of these conditions:
+Notify calls `get_recipients(topic, channel, filters, sender)`, naming the topic by its key or by its `notify_event_code`. `sender` is the SMS number Notify will send from. CHOSEN returns contacts that meet all of these conditions:
 1. The contact has an `ACTIVE` subscription to the topic on that channel.
 2. For every filter field where the subscriber chose values, at least one of their values is among the values Notify passed.
 3. The contact has no active `suppression` for its address:
@@ -293,3 +317,6 @@ Addresses and other personal data are encrypted by CHOSEN before they're written
 ## Open questions
 
 1. **Retention:** how long we keep unsubscribed contacts, consent history and inbound texts. Likely years; deferred until the first build is done.
+2. **Notify's side of tracing:** Notify must check SNS's signature on every inbound message, index `notification_request_detail.provider_response_id` (it has no index today), and keep those rows as long as people might reply to an old message.
+3. **STOP reply with a link:** confirm with the CTA contact that a link in the STOP confirmation is allowed on the shared short code. If it isn't, the reply drops the link and the manage link in every alert does the job.
+4. **Whether AWS still blocks numbers added to its opt-out list by hand** while opt-outs are self-managed. If it does, CHOSEN could keep AWS's list in step, as a backstop for senders that don't ask CHOSEN for recipients. Test in DEV.

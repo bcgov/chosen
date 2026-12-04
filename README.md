@@ -37,12 +37,13 @@ It also handles the rules that come with them: confirming addresses, SMS opt-out
 **The LOB app owns the subscribe experience; CHOSEN stores and enforces the result.** Only the LOB app knows what its events mean, which filters make sense (a region, a threshold, etc), and who its user is. The app always supplies the email address or phone number when it calls `subscribe`; where it gets it is up to the app, such as from the person's sign-in (BC Services Card, for example) or by asking them. CHOSEN has no subscribe screen of its own.
 
 1. **Set up the topic:** the LOB app, or a CHOSEN operator, creates the topic in CHOSEN with:
-   - its channels (email, SMS), each with its own double opt-in setting and confirmation message;
+   - whether it requires double opt-in, for all of its channels;
+   - its channels (email, SMS), each with its own confirmation message;
    - its SMS keyword, such as `ROADS`;
    - optionally, its **filter fields**: the ways people can narrow the topic, such as `region` or `highway`. Fields can be added, changed or removed later. A field added later matches everything for existing subscribers until they choose values.
 2. **The person subscribes in the LOB app.** The app calls CHOSEN's `subscribe` with the channel, the email address or phone number, the chosen filters, how the person subscribed and, optionally, the consent wording they were shown.
 3. **CHOSEN records it.** It finds or creates the contact (the address is encrypted, with a lookup hash), creates the subscription, and saves a consent event as proof.
-4. **CHOSEN confirms the address, if the channel requires it (double opt-in).** Each of a topic's channels has its own `confirmationRequired` flag, so a topic can, for example, confirm SMS subscriptions but not email ones. When it's on, the subscription stays `PENDING` and CHOSEN sends a confirmation message through Notify:
+4. **CHOSEN confirms the address, if the topic requires it (double opt-in).** The topic's `confirmationRequired` flag applies to all of its channels. When it's on, the subscription stays `PENDING` and CHOSEN sends a confirmation message through Notify:
    - **Email:** the person clicks the link and presses Confirm on CHOSEN's hosted page.
    - **SMS:** the person replies `YES`, or `<keyword> YES` (e.g. `ROADS YES`). The message can also include the link.
 
@@ -71,7 +72,7 @@ sequenceDiagram
 
     Note over LOB,Provider: Later, when the event happens
     LOB->>Notify: Trigger the event (event type + payload)
-    Notify->>CHOSEN: get_recipients(topic, filters, EMAIL)
+    Notify->>CHOSEN: get_recipients(event code, filters, EMAIL)
     CHOSEN-->>Notify: Matching ACTIVE recipients, opted-out excluded, each with an unsubscribe link
     Notify->>Provider: Send
     Provider->>Citizen: The notification, with the unsubscribe link
@@ -99,7 +100,7 @@ sequenceDiagram
 
     Note over LOB,Provider: Later, when the event happens
     LOB->>Notify: Trigger the event (event type + payload)
-    Notify->>CHOSEN: get_recipients(topic, filters, SMS, sender number)
+    Notify->>CHOSEN: get_recipients(event code, filters, SMS, sender number)
     CHOSEN-->>Notify: Matching ACTIVE recipients, opted-out and STOPped numbers excluded
     Notify->>Provider: Send from the sender number
     Provider->>Citizen: The notification
@@ -113,7 +114,7 @@ A subscription moves through these states. A suppression, such as STOP or a hard
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING: subscribe (channel requires confirmation)
+    [*] --> PENDING: subscribe (topic requires confirmation)
     [*] --> ACTIVE: subscribe (no confirmation needed)
     PENDING --> ACTIVE: Person confirms (link or SMS YES)
     PENDING --> EXPIRED: Not confirmed in time
@@ -129,18 +130,21 @@ A subscriber can stop messages in several ways. Only a plain **STOP** applies to
 
 | Action | Channel | Scope | Handled by |
 |---|---|---|---|
-| Reply `STOP` | SMS | Every topic sent from that number, across all tenants on a shared number | The SMS provider blocks the number itself; CHOSEN records it so `get_recipients` stays in step |
+| Reply `STOP` | SMS | Every topic sent from that number, across all tenants on a shared number | CHOSEN: suppresses the number and replies with a link to keep chosen alerts |
 | Reply a topic keyword, e.g. `ROADS OFF` | SMS | That topic only | CHOSEN |
 | Tap the short link in the text | SMS | That topic only | CHOSEN (hosted page) |
 | Click the unsubscribe link, or the mail client's one-click unsubscribe | Email | That topic only | CHOSEN (hosted page or one-click endpoint) |
 | Use the "manage subscriptions" page | Email or SMS | Any of the person's topics, chosen by them | CHOSEN (hosted page) |
-| Reply `START` | SMS | Undoes `STOP`: the number is unblocked and the person's topic subscriptions resume as they were | The SMS provider and CHOSEN |
+| Reply `START` | SMS | Undoes `STOP`: the number is unblocked and the person's topic subscriptions resume as they were | CHOSEN |
+| Open the link in the STOP reply | SMS | Undoes `STOP` for the alerts the person picks; the rest are unsubscribed | CHOSEN (hosted page) |
 
 Notes:
-- Carriers require `STOP` to stop everything from a number, and providers enforce it before any of our code runs. We can't make it apply to one topic.  We can, however, send one more notification after a stop request, and this can include a description of what STOP does, how to START again, or perhaps ultimately a link that takes citizens to CHOSEN's notification management screen (TBD).
+- Carriers require `STOP` to stop everything from a number, so it can't apply to one topic. Opt-outs are **self-managed** in AWS: AWS doesn't block the number or reply, and routes `STOP` and `HELP` to Notify like any other text. CHOSEN enforces the block, through `get_recipients`, and sends the replies through Notify.
+- CHOSEN's STOP reply confirms the opt-out and links to a page where the person can pick alerts to keep. Picking is a fresh opt-in: CHOSEN unsubscribes the rest, then lifts the block. Doing nothing leaves the person fully opted out. Whether carriers allow the link is still to be confirmed with the CTA.
 - `STOP` pauses delivery; it doesn't delete subscriptions. That's what lets `START` restore them.
-- Topic keywords are unique for each sender number. They must not use any provider's reserved opt-out words, such as `STOP`, `END`, `CANCEL`, `QUIT` or `UNSUBSCRIBE`.  Can be managed in AWS.
-- CHOSEN hosts the unsubscribe and manage pages. Each topic can instead redirect to its own page after the change is made.
+- Senders that send through Notify without asking CHOSEN for recipients don't see the block, so on a self-managed number they would keep texting someone who said `STOP`.
+- Topic keywords are unique across CHOSEN. They must not use any provider's reserved opt-out words, such as `STOP`, `END`, `CANCEL`, `QUIT` or `UNSUBSCRIBE`.
+- CHOSEN hosts the unsubscribe and manage pages. A tenant can instead have them redirect to its own page after the change is made, one URL for all of its topics.
 - Notify owns the phone numbers and receives every inbound text from the provider. It forwards them to CHOSEN as webhooks, and CHOSEN never connects to an SMS provider directly.
 
 ```mermaid
@@ -158,7 +162,7 @@ flowchart LR
         manage["Manage subscriptions page"]
     end
 
-    provider["SMS provider<br/>blocks or unblocks the number<br/>itself on STOP and START"]
+    provider["SMS provider<br/>passes every text on,<br/>STOP included"]
     notify["Notify<br/>receives the inbound SMS<br/>and sends an sms.inbound webhook"]
     chosen(["CHOSEN"])
 
@@ -202,7 +206,7 @@ sequenceDiagram
         Notify->>Citizen: Email with unsubscribeUrl in the body and List-Unsubscribe headers
         Citizen->>CHOSEN: Click link, or mail client sends a one-click POST
         CHOSEN->>CHOSEN: Validate the signed token, mark the subscription UNSUBSCRIBED, record the audit event
-        CHOSEN-->>Citizen: Confirmation page, or redirect to the topic's own page
+        CHOSEN-->>Citizen: Confirmation page, or redirect to the tenant's own page
     else Link for each topic (fallback)
         Notify->>Citizen: Email with a fixed "manage subscriptions" link for the topic
         Citizen->>CHOSEN: Open the manage page and enter an email address
@@ -221,7 +225,9 @@ A person can stop texts in three ways. The first two stop **one topic**; `STOP` 
 
 - **Reply the topic keyword with `OFF`**, such as `ROADS OFF`. CHOSEN unsubscribes them from that topic and replies to confirm.
 - **Tap the unsubscribe link** in the text. `get_recipients` returns a signed `unsubscribeUrl` for SMS recipients too, and it opens CHOSEN's hosted page.
-- **Reply `STOP`.** The SMS provider blocks the number itself and sends its own reply. CHOSEN adds a suppression, so `get_recipients` leaves the number out for every topic and tenant on that sender number. Subscriptions aren't changed, so `START` brings them all back.
+- **Reply `STOP`.** CHOSEN adds a suppression, so `get_recipients` leaves the number out for every topic and tenant on that sender number, and replies with a link to keep some alerts. Subscriptions aren't changed, so `START` brings them all back.
+
+If the person was replying to a message Notify sent, Notify works out which one from AWS's `previousPublishedMessageId` and tells CHOSEN the tenant and event. CHOSEN uses that to match a plain `YES` and to show that topic first on the STOP page. It never narrows `STOP`.
 
 ```mermaid
 sequenceDiagram
@@ -247,24 +253,30 @@ sequenceDiagram
     else Link in the text (one topic)
         Citizen->>CHOSEN: Open the link, then press Unsubscribe on the hosted page
         CHOSEN->>CHOSEN: Validate the signed token, mark the subscription UNSUBSCRIBED, record OPT_OUT
-        CHOSEN-->>Citizen: Confirmation page, or redirect to the topic's own page
+        CHOSEN-->>Citizen: Confirmation page, or redirect to the tenant's own page
     else STOP (everything from this sender number)
         Citizen->>Provider: STOP
-        Provider->>Provider: Block the number for this sender number
-        Provider->>Citizen: The provider's own opt-out reply
-        Provider->>Notify: Inbound text
-        Notify->>CHOSEN: sms.inbound webhook
+        Provider->>Notify: Inbound text, with the ID of the message it answers
+        Notify->>Notify: Find the tenant and event of that message
+        Notify->>CHOSEN: sms.inbound webhook, with what it found
         CHOSEN->>CHOSEN: Add a suppression for this number and sender number (subscriptions unchanged)
+        CHOSEN->>Notify: Send the STOP reply, with a link to keep some alerts
+        Notify->>Provider: Send
+        Provider->>Citizen: "You've been unsubscribed from all alerts. To get some back: <link>"
+        opt The person opens the link
+            Citizen->>CHOSEN: Pick the alerts to keep
+            CHOSEN->>CHOSEN: Unsubscribe the rest, lift the suppression, record the opt-in
+        end
     end
 
     Note over Notify,CHOSEN: On the next send, get_recipients leaves this person out: for that topic, or for every topic on the sender number after STOP
 
     opt Later, the person replies START
         Citizen->>Provider: START
-        Provider->>Provider: Unblock the number
         Provider->>Notify: Inbound text
         Notify->>CHOSEN: sms.inbound webhook
         CHOSEN->>CHOSEN: Lift the suppression. Their subscriptions resume as they were
+        CHOSEN->>Notify: Send the START reply
     end
 ```
 
