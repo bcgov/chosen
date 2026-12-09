@@ -126,7 +126,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
-          description: The `key` or `notifyEventCode` is already used by another of this tenant's topics, or an `smsKeyword` is already taken.
+          description: The `key` is already used by another of this tenant's topics, or an `smsKeyword` is already taken.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -181,16 +181,6 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409':
-          description: The `notifyEventCode` is already used by another of this tenant's topics.
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
-              example:
-                type: about:blank
-                title: Conflict
-                status: 409
-                detail: 'The Notify event code ROAD_CLOSED is already used by the topic road-closures.'
 
   /topics/{topicKey}/channels/{channel}:
     parameters:
@@ -405,7 +395,7 @@ paths:
       description: |
         Finds or creates the contact for the address, then the subscription.
 
-        - If the topic's channel requires confirmation (double opt-in), the subscription is `PENDING` and
+        - If the topic requires confirmation (double opt-in), the subscription is `PENDING` and
           CHOSEN sends a confirmation message through Notify. By email, the person confirms with the
           link. By SMS, they reply `YES` (or `<keyword> YES`), or use the link if the message has
           one. Otherwise the subscription is `ACTIVE` straight away.
@@ -416,6 +406,8 @@ paths:
           consent and filters, and `201` is returned.
         - A suppressed address can still subscribe; `suppressed` is `true` in the response and it
           won't be returned as a recipient until the suppression is lifted.
+        - A number that texted `STOP` isn't suppressed: its subscriptions were unsubscribed. A new
+          subscription is a fresh opt-in and works as usual.
       requestBody:
         required: true
         content:
@@ -693,8 +685,9 @@ paths:
       operationId: listSuppressions
       summary: List suppressions that affect the tenant's contacts
       description: |
-        Includes the tenant's own suppressions and shared ones (SMS `STOP`, email hard bounces) that
-        match one of its contacts. The reason for a shared suppression isn't shown.
+        Includes the tenant's own suppressions and shared ones (email hard bounces) that match one
+        of its contacts. The reason for a shared suppression isn't shown. An SMS `STOP` isn't a
+        suppression: it unsubscribes the number's subscriptions (see `receiveInboundSms`).
       parameters:
         - name: channel
           in: query
@@ -755,8 +748,8 @@ paths:
       operationId: liftSuppression
       summary: Lift one of the tenant's suppressions
       description: |
-        Only the tenant's own suppressions (manual or spam complaint) can be lifted.
-        A shared SMS `STOP` is only lifted by the person texting `START`.
+        Only the tenant's own suppressions (manual or spam complaint) can be lifted. A shared
+        hard bounce applies to every tenant, so one tenant can't lift it.
       responses:
         '200':
           description: The suppression, now lifted.
@@ -775,7 +768,7 @@ paths:
                 type: about:blank
                 title: Forbidden
                 status: 403
-                detail: 'A shared STOP can only be lifted by the person texting START.'
+                detail: "A hard bounce applies to every tenant and can't be lifted by one tenant."
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------------------------------------------------------- History
@@ -847,15 +840,17 @@ paths:
       security:
         - notifyAuth: []
       description: |
-        Called by Notify when it sends to a topic. Name the topic by `topicKey`, or by
-        `notifyEventCode` when Notify is sending for one of the tenant's events; send exactly one.
-        Returns contacts that:
+        Called by Notify when it sends to a topic. When Notify is sending for one of the tenant's
+        events, `topicKey` is the event's code: a topic for an event takes the event's code as its
+        key. Returns contacts that:
 
         1. have an `ACTIVE` subscription to the topic on `channel`;
         2. for every filter field where the subscriber chose values, chose at least one of the
            values in `filters`; and
-        3. aren't suppressed. For SMS, that's no suppression for `sender`, shared or the tenant's
-           own. For email, no shared suppression and none of the tenant's own.
+        3. aren't suppressed. For SMS, that's none of the tenant's own suppressions for `sender`
+           or for every sender. For email, no shared suppression and none of the tenant's own.
+
+        A number that texted `STOP` drops out at step 1, because `STOP` unsubscribes it.
 
         A filter field left out of `filters` doesn't restrict anything. Results are in a stable
         order; page through with `cursor`. A cursor is valid for 15 minutes.
@@ -865,7 +860,6 @@ paths:
           application/json:
             examples:
               recipientQuery: { $ref: '#/components/examples/RecipientQuery' }
-              recipientQueryByEvent: { $ref: '#/components/examples/RecipientQueryByEvent' }
             schema: { $ref: '#/components/schemas/RecipientQuery' }
       responses:
         '200':
@@ -879,7 +873,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422':
-          description: The topic doesn't offer this channel, the topic is archived, or a filter field isn't one of the topic's. Also returned when no topic of the tenant has the `notifyEventCode`.
+          description: The topic doesn't offer this channel, the topic is archived, or a filter field isn't one of the topic's.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -905,8 +899,8 @@ paths:
 
         | Text | What CHOSEN does |
         |---|---|
-        | `STOP` (and the provider's other opt-out words) | Suppresses `from` for `to`, for every tenant. Subscriptions are unchanged. Replies with CHOSEN's STOP message, which links to a page where the person can choose alerts to keep (`/public/resubscribe/{token}`). |
-        | `START` | Lifts that suppression, so subscriptions resume as they were, and replies with CHOSEN's START message. |
+        | `STOP` (and the provider's other opt-out words) | Unsubscribes every `ACTIVE` or `PENDING` SMS subscription of `from`, with every tenant (`OPT_OUT`, method `SMS_STOP`), and records which ones it ended. Replies with CHOSEN's STOP message, which links to a page where the person can choose alerts to restore (`/public/resubscribe/{token}`). |
+        | `START` | Restores the `ACTIVE` subscriptions that the number's `STOP` to `to` ended and that haven't changed since (`OPT_IN`, method `SMS_START`), and replies with CHOSEN's START message. |
         | `<keyword> OFF`, e.g. `ROADS OFF` | Unsubscribes `from` from that topic, and replies with the channel's `optOutReplyTemplate`, or CHOSEN's default. |
         | `<keyword> YES`, e.g. `ROADS YES` | Confirms `from`'s pending subscription to that topic. |
         | `YES` | Confirms the pending subscription whose confirmation the person replied to, if Notify traced it (`inReplyTo.notificationId`). Otherwise, the one whose confirmation was sent from `to`. If there are several, nothing is confirmed and CHOSEN replies asking for `<keyword> YES`. |
@@ -916,11 +910,18 @@ paths:
         The STOP, START and HELP messages are CHOSEN's own, the same for every tenant, because
         they cover every tenant on the number.
 
+        **After `STOP`.** A subscription the person makes later, in any tenant's app, is a fresh
+        opt-in and works as usual; `START` doesn't touch it. A `PENDING` subscription ended by
+        `STOP` isn't restored, because it was never confirmed. CHOSEN doesn't know which topics are
+        sent from which number, so `STOP` ends the number's SMS subscriptions whichever number
+        they're sent from. Texts can arrive out of order: a `STOP` that the provider received
+        before a `START` already processed for the same number is recorded but ends nothing.
+
         **Tracing.** When the person replied to a message Notify sent, Notify finds that message
         from the provider's ID for it (AWS's `previousPublishedMessageId`) and sends what it knows
         in `inReplyTo`. CHOSEN records it with the inbound text, uses it to match a plain `YES`,
         and uses the tenant and event code to put that topic first on the STOP page. It never
-        narrows `STOP`, which still applies to every tenant on the number. Without `inReplyTo`,
+        narrows `STOP`, which still applies to every tenant. Without `inReplyTo`,
         CHOSEN uses the rules above as written.
 
         Idempotent on `eventId`: a repeat delivery returns the first outcome and changes nothing.
@@ -958,7 +959,7 @@ paths:
         |---|---|
         | `EMAIL_HARD_BOUNCE` | Suppresses the address for every tenant. |
         | `EMAIL_COMPLAINT` | Suppresses the address for `tenantId` only. |
-        | `SMS_OPTED_OUT` | The provider refused to send because the number is on its opt-out list. Suppresses it for `sender`, in case CHOSEN missed the `STOP`. |
+        | `SMS_OPTED_OUT` | The provider refused to send because the number is on its opt-out list. Treated as a `STOP` from the number to `sender`, in case CHOSEN missed it, but with no reply, because the provider wouldn't deliver one. |
 
         Idempotent on `eventId`.
       requestBody:
@@ -1066,16 +1067,16 @@ paths:
     get:
       tags: [Public]
       operationId: getResubscribe
-      summary: Show the alerts a person can keep after texting STOP
+      summary: Show the alerts a person can restore after texting STOP
       description: |
-        The link is in CHOSEN's reply to `STOP`. It lists the number's `ACTIVE` SMS subscriptions,
-        across every tenant, with none chosen. The topic the person was replying to, if Notify
-        traced it, comes first. Viewing changes nothing. The link works once and expires 7 days
-        after the `STOP`, or sooner if the suppression is lifted another way, such as `START`.
+        The link is in CHOSEN's reply to `STOP`. It lists the `ACTIVE` SMS subscriptions that the
+        `STOP` ended, across every tenant, that haven't changed since, with none chosen. The topic
+        the person was replying to, if Notify traced it, comes first. Viewing changes nothing. The
+        link works once and expires 7 days after the `STOP`, or sooner if `START` restores them.
       security: []
       responses:
         '200':
-          description: The subscriptions the person can keep.
+          description: The subscriptions the person can restore.
           content:
             application/json:
               examples:
@@ -1086,17 +1087,13 @@ paths:
     post:
       tags: [Public]
       operationId: resubscribe
-      summary: Keep the chosen alerts and end the rest
+      summary: Restore the chosen alerts
       description: |
-        A fresh opt-in by the person. In one transaction, CHOSEN:
-
-        1. unsubscribes every listed subscription the person didn't choose (`OPT_OUT`, method
-           `RESUBSCRIBE_PAGE`);
-        2. lifts the `STOP` suppression for the number and sender number;
-        3. records an `OPT_IN` consent event (method `RESUBSCRIBE_PAGE`) on each one kept.
-
-        The chosen subscriptions then resume with their filters as they were. Choosing none isn't
-        allowed: the person stays opted out by doing nothing. The link can't be used again.
+        A fresh opt-in by the person. CHOSEN makes each chosen subscription `ACTIVE` again, with
+        its filters as they were, and records an `OPT_IN` consent event (method
+        `RESUBSCRIBE_PAGE`) on each. The rest stay unsubscribed, and a later `START` doesn't
+        restore them. Choosing none isn't allowed: the person stays opted out by doing nothing.
+        The link can't be used again.
       security: []
       requestBody:
         required: true
@@ -1107,7 +1104,7 @@ paths:
             schema: { $ref: '#/components/schemas/ResubscribeRequest' }
       responses:
         '200':
-          description: The chosen subscriptions are active again; the rest are unsubscribed.
+          description: The chosen subscriptions are active again.
           content:
             application/json:
               examples:
@@ -1664,7 +1661,7 @@ components:
       name: topicKey
       in: path
       required: true
-      description: The topic's `key`, as the tenant chose it when creating the topic.
+      description: The topic's `key`, as the tenant chose it when creating the topic. For a topic sent for a Notify event, the event's code.
       schema: { $ref: '#/components/schemas/TopicKey' }
       example: road-closures
     SubscriptionId:
@@ -1812,7 +1809,6 @@ components:
         key: road-closures
         name: Road closure alerts
         description: Closures and major delays on provincial highways in the regions you choose.
-        notifyEventCode: ROAD_CLOSED
         confirmationRequired: true
         pendingExpiryMinutes: 1440
         channels:
@@ -1847,7 +1843,6 @@ components:
         key: road-closures
         name: Road closure alerts
         description: Closures and major delays on provincial highways in the regions you choose.
-        notifyEventCode: ROAD_CLOSED
         status: ACTIVE
         confirmationRequired: true
         pendingExpiryMinutes: 1440
@@ -1887,7 +1882,6 @@ components:
             key: road-closures
             name: Road closure alerts
             description: Closures and major delays on provincial highways in the regions you choose.
-            notifyEventCode: ROAD_CLOSED
             status: ACTIVE
             confirmationRequired: true
             pendingExpiryMinutes: 1440
@@ -2180,13 +2174,13 @@ components:
 
     # ---------------------------------------------------- Suppressions
     SuppressionPage:
-      summary: A shared STOP and one of the tenant's own suppressions
+      summary: A shared hard bounce and one of the tenant's own suppressions
       value:
         items:
           - id: 9e7d5c3b-1a2f-4e8d-b604-3c5a7e9f1b28
-            channel: SMS
-            address: '+12505550147'
-            sender: '+12505550100'
+            channel: EMAIL
+            address: old.address@example.com
+            sender: null
             scope: SHARED
             reason: null
             note: null
@@ -2298,15 +2292,6 @@ components:
         nextCursor: null
 
     # ------------------------------------------------------ Recipients
-    RecipientQueryByEvent:
-      summary: Notify is emailing for the tenant's ROAD_CLOSED event
-      value:
-        tenantId: c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60
-        notifyEventCode: ROAD_CLOSED
-        channel: EMAIL
-        filters:
-          region: [kamloops]
-          highway: ['5']
     RecipientQuery:
       summary: Notify is texting a Victoria closure on Highway 1
       value:
@@ -2351,7 +2336,7 @@ components:
           providerMessageId: 7d2b9e4a-0c61-4f83-b5a7-2e9c4d6f8a10
           notificationId: 2c6e8a0b-4d7f-4a91-b3c5-7e9a1c3e5b28
           tenantId: c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60
-          notifyEventCode: ROAD_CLOSED
+          notifyEventCode: road-closures
     InboundSmsStop:
       summary: The person replies STOP to a road closure alert
       value:
@@ -2367,7 +2352,7 @@ components:
           providerMessageId: 9b4d1f6c-2e83-4a05-87c9-4f1e6a8c0b32
           notificationId: 5e8a0c2d-6f9b-4c13-a5d7-9a1c3e5b7d40
           tenantId: c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60
-          notifyEventCode: ROAD_CLOSED
+          notifyEventCode: road-closures
     InboundSmsStopUntraced:
       summary: The person texts STOP without replying to a message Notify sent
       value:
@@ -2385,7 +2370,7 @@ components:
         outcome: KEYWORD_OPT_OUT
         replySent: true
     InboundSmsResultStop:
-      summary: Suppressed, and CHOSEN's STOP message sent with the link to keep some alerts
+      summary: Unsubscribed from everything, and CHOSEN's STOP message sent with the link to restore some alerts
       value:
         outcome: STOP_APPLIED
         replySent: true
@@ -2439,7 +2424,7 @@ components:
         status: UNSUBSCRIBED
         redirectUrl: https://roads.example.com/alerts/done?topic=road-closures&result=unsubscribed
     PublicResubscribeView:
-      summary: After STOP, two alerts the person could keep
+      summary: After STOP, two alerts the person could restore
       value:
         maskedAddress: '+1250***0147'
         expiresAt: '2026-11-25T03:12:08Z'
@@ -2453,14 +2438,13 @@ components:
             topicName: Ferry terminal delays
             topicDescription: null
     PublicResubscribe:
-      summary: Keep road closure alerts only
+      summary: Restore road closure alerts only
       value:
         keepSubscriptionIds: [1a4f6c8e-3b5d-4f71-9a28-6c0e2b4d8f13]
     PublicResubscribed:
-      summary: One kept, one ended
+      summary: One restored; the other stays unsubscribed
       value:
         kept: 1
-        unsubscribed: 1
     PublicManageView:
       summary: The person's subscriptions with this tenant
       value:
@@ -2726,8 +2710,13 @@ components:
       examples: [person@example.com, '+12505550123']
     TopicKey:
       type: string
-      pattern: '^[a-z0-9][a-z0-9-]{1,62}$'
-      description: The tenant's own name for the topic, unique within the tenant.
+      maxLength: 64
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      description: >-
+        The tenant's own name for the topic, unique within the tenant: up to 64 lower-case letters
+        or digits, in groups separated by single hyphens, e.g. `road-closures`. This is Notify's
+        rule for event short names, so a topic sent for one of the tenant's Notify events can use
+        the event's short name as its key.
       examples: [road-closures]
     FilterFieldName:
       type: string
@@ -2998,7 +2987,10 @@ components:
       properties:
         key:
           $ref: '#/components/schemas/TopicKey'
-          description: The tenant's own ID for the topic, used in URLs and by Notify. Can't be changed later.
+          description: >-
+            The tenant's own ID for the topic, used in URLs and by Notify. For a topic that's sent
+            for one of the tenant's Notify events, use the event's code, so Notify can name the topic
+            by it. Can't be changed later.
         name:
           type: string
           maxLength: 200
@@ -3007,14 +2999,6 @@ components:
           type: string
           maxLength: 2000
           description: A sentence or two telling subscribers what they'll get. Shown on the hosted pages.
-        notifyEventCode:
-          type: [string, 'null']
-          minLength: 1
-          description: >-
-            The code of one of the tenant's Notify event types, e.g. `ROAD_CLOSED`. When Notify sends
-            for that event, it finds this topic by the code. Unique within the tenant: an event type
-            has at most one topic, and a topic at most one event type. Leave it out for a topic the
-            tenant's apps name by `key`.
         confirmationRequired:
           type: boolean
           default: true
@@ -3053,10 +3037,6 @@ components:
           type: string
           maxLength: 2000
           description: What subscribers will get. Shown on the hosted pages.
-        notifyEventCode:
-          type: [string, 'null']
-          minLength: 1
-          description: The Notify event type this topic is sent for. `null` to unlink it.
         confirmationRequired:
           type: boolean
           description: Double opt-in for every channel. Turning it on needs a `confirmationTemplate` on each channel. Affects only new subscriptions.
@@ -3106,7 +3086,7 @@ components:
       description: |
         `PENDING`: waiting for the person to confirm.
         `ACTIVE`: receiving messages, unless the address is suppressed.
-        `UNSUBSCRIBED`: the person, or the tenant, stopped it.
+        `UNSUBSCRIBED`: the person, or the tenant, stopped it, including by texting `STOP`.
         `EXPIRED`: never confirmed in time; nothing was ever sent to it.
     ConsentEvidence:
       type: object
@@ -3120,7 +3100,7 @@ components:
             `WEB_FORM`: the person submitted the tenant's form.
             `ASSISTED`: staff subscribed them, e.g. by phone.
             `API`: another system subscribed them.
-            `IMPORT`: moved from an older list; confirmation is still sent if the channel requires it.
+            `IMPORT`: moved from an older list; confirmation is still sent if the topic requires it.
         text:
           type: string
           maxLength: 5000
@@ -3288,11 +3268,11 @@ components:
           description: Shown from the tenant's matching contact; CHOSEN stores only a hash.
         sender:
           type: [string, 'null']
-          description: SMS only. The sender number the suppression applies to, e.g. the number the person texted `STOP` to. `null` means every sender.
+          description: SMS only. The sender number the suppression applies to. `null` means every sender.
         scope:
           type: string
           enum: [TENANT, SHARED]
-          description: '`SHARED` suppressions apply to every tenant: SMS `STOP` and email hard bounces.'
+          description: '`SHARED` suppressions apply to every tenant: email hard bounces.'
         reason:
           type: [string, 'null']
           enum: [MANUAL, COMPLAINT, null]
@@ -3329,7 +3309,7 @@ components:
           description: What happened.
         method:
           type: string
-          enum: [WEB_FORM, ASSISTED, API, IMPORT, CONFIRM_LINK, SMS_REPLY, UNSUBSCRIBE_LINK, ONE_CLICK, MANAGE_PAGE, SMS_KEYWORD, RESUBSCRIBE_PAGE, SYSTEM]
+          enum: [WEB_FORM, ASSISTED, API, IMPORT, CONFIRM_LINK, SMS_REPLY, UNSUBSCRIBE_LINK, ONE_CLICK, MANAGE_PAGE, SMS_KEYWORD, SMS_STOP, SMS_START, RESUBSCRIBE_PAGE, SYSTEM]
           description: How it happened, e.g. the tenant's form, a reply to a text, or CHOSEN itself (`SYSTEM`, for expiry).
         text:
           type: [string, 'null']
@@ -3409,30 +3389,20 @@ components:
     # -------------------------------------------------------- Recipients
     RecipientQuery:
       type: object
-      required: [tenantId, channel]
-      description: Names the topic by exactly one of `topicKey` and `notifyEventCode`.
-      oneOf:
-        - required: [topicKey]
-          not: { required: [notifyEventCode] }
-        - required: [notifyEventCode]
-          not: { required: [topicKey] }
+      required: [tenantId, topicKey, channel]
       properties:
         tenantId:
           type: string
           description: The CSTAR tenant ID that Notify is sending for.
         topicKey:
           $ref: '#/components/schemas/TopicKey'
-          description: The topic the message is about. Send this or `notifyEventCode`.
-        notifyEventCode:
-          type: string
-          minLength: 1
-          description: The tenant's Notify event type being sent, which picks the topic linked to it. Send this or `topicKey`.
+          description: The topic the message is about. When Notify sends for an event, the event's code.
         channel:
           $ref: '#/components/schemas/Channel'
           description: The channel Notify is sending on.
         sender:
           type: string
-          description: Required for SMS. The number Notify will send from, used to apply `STOP` suppressions.
+          description: Required for SMS. The number Notify will send from, used to apply suppressions a tenant limited to one sender number.
           examples: ['+12505550100']
         filters:
           $ref: '#/components/schemas/Filters'
@@ -3538,7 +3508,7 @@ components:
               description: The CSTAR tenant ID the message was sent for.
             notifyEventCode:
               type: [string, 'null']
-              description: The tenant's event code, if Notify sent the message for an event. CHOSEN finds the topic from it.
+              description: The tenant's event code, if Notify sent the message for an event. It's the topic's key, so CHOSEN finds the topic by it.
     InboundSmsResult:
       type: object
       required: [outcome]
@@ -3637,17 +3607,17 @@ components:
           description: When the link stops working.
         subscriptions:
           type: array
-          description: The number's `ACTIVE` SMS subscriptions, across every tenant, with the traced topic first.
+          description: The `ACTIVE` SMS subscriptions the `STOP` ended, across every tenant, with the traced topic first.
           items: { $ref: '#/components/schemas/PublicResubscribableSubscription' }
     PublicResubscribableSubscription:
       type: object
-      description: A subscription the person can keep after texting `STOP`.
+      description: A subscription the person can restore after texting `STOP`.
       required: [id, tenantName, topicName]
       properties:
         id:
           type: string
           format: uuid
-          description: The subscription's ID, sent back to keep it.
+          description: The subscription's ID, sent back to restore it.
         tenantName:
           type: string
           description: The name of the service the subscription is with.
@@ -3659,14 +3629,11 @@ components:
           description: The topic's description, if it has one.
     PublicResubscribeResult:
       type: object
-      required: [kept, unsubscribed]
+      required: [kept]
       properties:
         kept:
           type: integer
           description: How many subscriptions are active again.
-        unsubscribed:
-          type: integer
-          description: How many of the listed subscriptions were ended because the person didn't choose them.
     PublicManageView:
       type: object
       description: What the manage page shows the signed-in person.
@@ -3897,7 +3864,7 @@ components:
           type: array
           minItems: 1
           uniqueItems: true
-          description: The subscriptions to keep, from the page's list.
+          description: The subscriptions to restore, from the page's list.
           items: { type: string, format: uuid }
     ManageLinkRequest:
       type: object
