@@ -40,12 +40,12 @@ node scripts/generate-routes.mjs test           # generated/gw-test.yaml
 - **PR environments** share the dev hostname, each under a `/pr-<number>` prefix that Kong
   removes before the request reaches the backend. Publishing with `--qualifier dev` replaces
   everything under dev, so the dev file always lists every open PR.
-- **`LICENSE_PLATE`** in `config/pr.env`, `test.env` and `prod.env` is blank until the
-  OpenShift namespaces exist. Generating those environments fails until it's set, rather than
-  producing routes that point nowhere.
+- **`LICENSE_PLATE`** in `config/pr.env`, `test.env` and `prod.env` is `f8db46`. Generating
+  an environment fails while it's blank, rather than producing routes that point nowhere.
 - **The `API Gateway` workflow** checks the config on every PR that touches `api-gateway/`.
-  Publishing is a manual run of the same workflow for now, and needs the `GWA_ACCT` secret.
-  Once the namespaces exist, the deploy workflows will publish after each deploy.
+  The `GWA_ACCT` secret is set, so publishing is a manual run of the same workflow. Publishing
+  an environment is only useful once its backend is deployed, so the deploy workflows will take
+  it over when the namespaces are reachable.
 - **Locally**, stock Kong has no `jwt-keycloak` plugin, so the local config leaves it out and
   only the backend checks tokens. Rate-limiting uses Kong's local counter instead of Redis.
 

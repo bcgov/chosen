@@ -1,8 +1,8 @@
 name: API Gateway
 
 # Checks on every PR that touches it that the Kong config still generates for every
-# environment. Publishing is manual until the OpenShift namespaces and the GWA_ACCT secret
-# exist; then the deploy workflows will call it.
+# environment. Publishing is manual until the OpenShift namespaces are reachable; then the
+# deploy workflows will call it.
 on:
   pull_request:
     paths: ["api-gateway/**", ".github/workflows/gateway.yml"]
