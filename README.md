@@ -147,7 +147,7 @@ Notes:
 - CHOSEN doesn't know which topics are sent from which number, so `STOP` ends the number's SMS subscriptions with every tenant, even topics sent from a different number.
 - CHOSEN's STOP reply confirms the opt-out and links to a page where the person can pick alerts to restore. Picking is a fresh opt-in; the rest stay unsubscribed. Doing nothing leaves the person fully opted out. Whether carriers allow the link is still to be confirmed with the CTA.
 - Senders that send through Notify without asking CHOSEN for recipients don't see the opt-out, so on a self-managed number they would keep texting someone who said `STOP`.
-- Topic keywords are unique across CHOSEN. They must not use any provider's reserved opt-out words, such as `STOP`, `END`, `CANCEL`, `QUIT` or `UNSUBSCRIBE`.
+- Topic keywords are unique across CHOSEN. They can't be one of CHOSEN's system keywords (`STOP`, `START`, `HELP`, `INFO`, `YES`) or a word carriers reserve, in English or French, such as `END`, `CANCEL`, `QUIT`, `UNSUBSCRIBE`, `ARRET` or `AIDE`.
 - CHOSEN hosts the unsubscribe and manage pages. A tenant can instead have them redirect to its own page after the change is made, one URL for all of its topics.
 - Notify owns the phone numbers and receives every inbound text from the provider. It forwards them to CHOSEN as webhooks, and CHOSEN never connects to an SMS provider directly.
 
@@ -383,4 +383,4 @@ Still to decide:
 ## Design
 
 - [Data model (draft)](docs/data-model.md)
-- [API specification (draft, OpenAPI 3.1)](docs/openapi.yaml)
+- API: the backend's generated documentation (`/api/docs`) is the contract for every route that's built, and [the draft specification (OpenAPI 3.1)](docs/openapi.yaml) describes the rest until they are.
