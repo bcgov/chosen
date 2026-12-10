@@ -34,6 +34,16 @@ jobs:
         ports:
           - 5432:5432
     steps:
+      # test-and-analyse skips Sonar silently when the token is empty, so the job
+      # passes while analysing nothing. A warning, not a failure, so PRs stay green
+      # until the project exists (CCP-6622). The secret is scoped to this step so it
+      # is not in the environment of the npm commands below.
+      - name: Warn when SonarCloud analysis is skipped
+        env:
+          SONAR_TOKEN: ${{ secrets.sonar_token_backend }}
+        run: |
+          [ -n "${SONAR_TOKEN}" ] && exit 0
+          echo "::warning title=SonarCloud analysis skipped::sonar_token_backend is not set, so no Sonar scan ran. Lint, format, build, tests and Semgrep did run. The chosen_backend project does not exist in the bcgov-sonarcloud organisation yet: it has to be created there and a token added as the sonar_token_backend repository secret."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -69,6 +79,16 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
+      # test-and-analyse skips Sonar silently when the token is empty, so the job
+      # passes while analysing nothing. A warning, not a failure, so PRs stay green
+      # until the project exists (CCP-6622). The secret is scoped to this step so it
+      # is not in the environment of the npm commands below.
+      - name: Warn when SonarCloud analysis is skipped
+        env:
+          SONAR_TOKEN: ${{ secrets.sonar_token_frontend }}
+        run: |
+          [ -n "${SONAR_TOKEN}" ] && exit 0
+          echo "::warning title=SonarCloud analysis skipped::sonar_token_frontend is not set, so no Sonar scan ran. Lint, format, build, tests and Semgrep did run. The chosen_frontend project does not exist in the bcgov-sonarcloud organisation yet: it has to be created there and a token added as the sonar_token_frontend repository secret."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
