@@ -64,8 +64,8 @@ erDiagram
         varchar system_role FK "e.g. NOTIFY; empty for a tenant client"
         varchar label
         varchar flow "as reported by the portal"
-        varchar issued_by
-        timestamptz issued_at
+        varchar created_by "who issued it"
+        timestamptz created_at "when it was issued"
         timestamptz rotated_at
         varchar revoked_by
         timestamptz revoked_at
@@ -76,6 +76,7 @@ erDiagram
         varchar key "unique per tenant; a Notify event code if sent for one"
         boolean confirmation_required "double opt-in, every channel"
         varchar name
+        varchar description
         int pending_expiry_minutes "null = the tenant's default"
         varchar status FK
     }
@@ -84,17 +85,18 @@ erDiagram
         uuid topic_id FK
         varchar channel FK "EMAIL or SMS"
         varchar confirmation_template_id "Notify template"
-        text confirmation_template_inline
+        jsonb confirmation_template_inline "subject and body"
         varchar welcome_template_id "optional"
-        text welcome_template_inline
+        jsonb welcome_template_inline
         varchar opt_out_reply_template_id "SMS only, optional"
-        text opt_out_reply_template_inline
+        jsonb opt_out_reply_template_inline
         varchar sms_keyword "e.g. ROADS; unique; SMS only, required"
     }
     filter_field {
         uuid id PK
         uuid topic_id FK
         varchar name "e.g. region"
+        varchar label "as people see it"
         varchar data_type FK "TEXT; NUMBER in phase 2"
         varchar match_type FK "EXACT; MIN or MAX in phase 2"
         boolean allow_multiple
@@ -120,6 +122,8 @@ erDiagram
         varchar status FK "PENDING ACTIVE UNSUBSCRIBED EXPIRED"
         uuid sms_opt_out_id FK "set while a STOP has ended it"
         int token_version "bump to revoke links"
+        timestamptz subscribed_at "or last subscribed again"
+        timestamptz pending_expires_at "set only while PENDING"
         timestamptz confirmed_at
         timestamptz unsubscribed_at
     }
@@ -156,6 +160,9 @@ erDiagram
         text consent_text "null if not supplied"
         varchar actor
         inet source_ip
+        varchar user_agent
+        jsonb filters "after the change"
+        varchar reason "for OPT_OUT"
         uuid inbound_message_id FK
         timestamptz occurred_at
     }
@@ -221,13 +228,13 @@ erDiagram
 - `confirmation_required`: double opt-in, set for the whole topic rather than per channel. New subscriptions stay `PENDING` until the person confirms: by the link for email, and by replying `YES` (or `<keyword> YES`) or the link for SMS. Each channel then needs a confirmation template. Changing it affects only new subscriptions.
 - `pending_expiry_minutes`: how long an unconfirmed subscription waits before it becomes `EXPIRED`, when the topic requires confirmation. Empty means the tenant's `default_pending_expiry_minutes`.
 
-**`topic_channel`**: which channels a topic offers, and the settings for each.
-- **Confirmation template:** either a Notify template ID or inline text, for each channel, because an email and a text need different wording. Required when the topic's `confirmation_required` is on.
+**`topic_channel`**: which channels a topic offers, and the settings for each. A topic always keeps at least one: removing its last channel is refused, as is removing one that active or pending subscriptions use.
+- **Confirmation template:** either a Notify template ID or inline content, for each channel, because an email and a text need different wording. Inline content is stored as JSON: `{subject, body}` for email, `{body}` for SMS. An email's body must include `((confirmUrl))`. Required when the topic's `confirmation_required` is on.
 - **Welcome template** (optional, either channel): sent when a subscription becomes `ACTIVE`. Without one, nothing is sent.
 - **Opt-out reply template** (optional, SMS): the reply to `<keyword> OFF`. Without one, CHOSEN sends its default, "You won't get ((topicName)) texts any more."
 - Every template is either a Notify template ID or inline text. CHOSEN sends them through Notify, as the topic's tenant.
 - **CHOSEN's own messages:** the replies to `STOP`, `START` and `HELP` are the same for every tenant, because those keywords cover every tenant on the number. They're CHOSEN configuration, not tenant settings. The STOP reply carries the link to the re-subscribe page.
-- **`sms_keyword`:** required for an SMS channel and empty for an email channel, enforced with a check constraint (`(channel = 'SMS') = (sms_keyword IS NOT NULL)`). Used for topic opt-out (`ROADS OFF`). Keywords are **unique across all of CHOSEN**, so every sender number recognises every topic keyword. `ROADS OFF` means the same topic whichever number it's sent to, so an inbound text can be matched to a topic without knowing which tenant it's for. Keywords are claimed first come, first served, and can't be one of the system keywords below or any provider's reserved word (`STOP`, `END`, `CANCEL`, `QUIT`, `UNSUBSCRIBE`, `START`, `HELP`, `INFO`, `YES`, …).
+- **`sms_keyword`:** required for an SMS channel and empty for an email channel, enforced with a check constraint (`(channel = 'SMS') = (sms_keyword IS NOT NULL)`). Used for topic opt-out (`ROADS OFF`). Keywords are **unique across all of CHOSEN**, so every sender number recognises every topic keyword. `ROADS OFF` means the same topic whichever number it's sent to, so an inbound text can be matched to a topic without knowing which tenant it's for. Keywords are claimed first come, first served, and can't be one of the system keywords below or a word carriers reserve, in English or French (`STOP`, `STOPALL`, `END`, `CANCEL`, `QUIT`, `UNSUBSCRIBE`, `START`, `UNSTOP`, `HELP`, `INFO`, `YES`, `NO`, `OPTOUT`, `OPTIN`, `ARRET`, `AIDE`). The list is `RESERVED_SMS_KEYWORDS` in the backend.
 - The keyword is also used for SMS confirmation: `ROADS YES` confirms a pending subscription to that topic.
 - **System keywords are separate:** `STOP`, `START`, `HELP`, `INFO` and `YES` behave the same on every number and belong to no topic.
 - **A plain `YES`** confirms the pending subscription whose confirmation was sent to that phone from that sender number (`action_token.sender`). If several match, for example on a short code shared by tenants, nothing is confirmed and CHOSEN asks the person to reply `<keyword> YES`. Confirming the wrong subscription would be worse than asking.
@@ -249,6 +256,8 @@ erDiagram
 **`subscription`**: one contact subscribed to one topic. It's unique on `(topic_id, contact_id)`.
 - The channel comes from the contact.
 - Statuses: `PENDING` → `ACTIVE` → `UNSUBSCRIBED`, or `PENDING` → `EXPIRED`.
+- `subscribed_at` is when the person subscribed, or last subscribed again; the API returns it as `createdAt`. `created_at` stays when the row was first made. Subscribing again also increases `token_version`, so links from the earlier subscription stop working.
+- `pending_expires_at` is set exactly while the status is `PENDING` (a check enforces it): the topic's `pending_expiry_minutes`, or the tenant's default, after subscribing.
 - A `STOP` unsubscribes it, and `sms_opt_out_id` records which `STOP` did. Any later change to the subscription clears it, so `START` never undoes something the person did afterwards.
 
 **`subscription_filter_value`**: one row for each value a subscriber chose. Filter values can be changed later through the API or the manage page without resubscribing; each change is recorded as a `FILTERS_CHANGED` consent event, for example two rows for `region = victoria` and `region = nanaimo`.
@@ -278,7 +287,7 @@ erDiagram
 - An SMS `STOP` isn't a suppression; see `sms_opt_out`.
 - Tenants can see that one of their own contacts is suppressed, but not why, or for which other services.
 
-**`consent_event`**: append-only proof of every change to a subscription, including filter changes (`FILTERS_CHANGED`). It records who did it, how (API, link, keyword, STOP, admin), what wording they were shown, when, and from which IP address. The wording is optional on `subscribe`, so `consent_text` is null when the LOB app doesn't send it; for confirmations, it's the message CHOSEN sent. This is what we produce if anyone asks for evidence of consent.
+**`consent_event`**: append-only proof of every change to a subscription (a trigger refuses updates and deletes), including filter changes (`FILTERS_CHANGED`). It records who did it, how (API, link, keyword, STOP, admin), what wording they were shown, when, and from which IP address. The wording is optional on `subscribe`, so `consent_text` is null when the LOB app doesn't send it; for confirmations, it's the message CHOSEN sent. This is what we produce if anyone asks for evidence of consent.
 
 **`inbound_message`**: each inbound text forwarded by Notify.
 - `notify_event_id` is unique, so a webhook delivered twice is processed only once.

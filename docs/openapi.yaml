@@ -76,6 +76,7 @@ paths:
       tags: [Topics]
       operationId: listTopics
       summary: List the tenant's topics
+      description: In key order.
       x-mcp-tool: list_topics
       parameters:
         - name: status
@@ -231,13 +232,13 @@ paths:
       tags: [Topics]
       operationId: deleteTopicChannel
       summary: Stop offering a channel on a topic
-      description: Refused while the topic has active or pending subscriptions on this channel.
+      description: Refused while the topic has active or pending subscriptions on this channel, or if it's the topic's only channel.
       responses:
         '204': { description: The channel was removed. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Subscriptions still use this channel.
+          description: Subscriptions still use this channel, or it's the topic's only channel.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -263,7 +264,7 @@ paths:
           application/json:
             examples:
               filterFieldCreate: { $ref: '#/components/examples/FilterFieldCreate' }
-            schema: { $ref: '#/components/schemas/FilterField' }
+            schema: { $ref: '#/components/schemas/FilterFieldCreate' }
       responses:
         '201':
           description: The updated topic.
@@ -276,7 +277,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: A field with this name already exists.
+          description: A field with this name already exists, or it's `required` and the topic has subscriptions.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -520,7 +521,7 @@ paths:
       x-mcp-tool: unsubscribe
       description: |
         Sets the subscription to `UNSUBSCRIBED` and cancels its unsubscribe links.
-        Unsubscribing an already unsubscribed subscription returns it unchanged.
+        Unsubscribing a subscription that is already unsubscribed, or expired, returns it unchanged.
       requestBody:
         content:
           application/json:
@@ -1270,7 +1271,7 @@ paths:
             examples:
               tenantSettingsUpdate: { $ref: '#/components/examples/TenantSettingsUpdate' }
             schema:
-              $ref: '#/components/schemas/TenantSettings'
+              $ref: '#/components/schemas/TenantSettingsUpdate'
               unevaluatedProperties: false
       responses:
         '200':
@@ -1412,6 +1413,7 @@ paths:
       tags: [Admin]
       operationId: listTenants
       summary: List tenants
+      description: In slug order.
       security:
         - adminAuth: []
       parameters:
@@ -2774,7 +2776,7 @@ components:
       description: |
         `ACTIVE`: offered to subscribers and returned by recipient queries.
         `ARCHIVED`: no longer offered and returns no recipients; its subscriptions and history are kept.
-    FilterField:
+    FilterFieldCreate:
       type: object
       description: One way subscribers can narrow a topic, such as by region.
       required: [name, dataType, matchType]
@@ -2813,6 +2815,14 @@ components:
           type: [array, 'null']
           items: { type: string, maxLength: 200 }
           description: If set, chosen values must come from this list. If `null`, any text is accepted.
+    FilterField:
+      description: |
+        A filter field as CHOSEN returns it: the fields of `FilterFieldCreate`, with the defaults
+        filled in. `label` is absent if it was never set.
+      allOf:
+        - $ref: '#/components/schemas/FilterFieldCreate'
+        - type: object
+          required: [allowMultiple, required, allowedValues]
     NotifyTemplateReference:
       type: object
       required: [notifyTemplateId]
@@ -3024,7 +3034,7 @@ components:
         filterFields:
           type: array
           description: The ways subscribers can narrow the topic. Leave it out for a topic everyone gets in full.
-          items: { $ref: '#/components/schemas/FilterField' }
+          items: { $ref: '#/components/schemas/FilterFieldCreate' }
     TopicUpdate:
       type: object
       description: Only the fields sent are changed.
@@ -3052,7 +3062,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/TopicCreate'
         - type: object
-          required: [id, tenantId, status, createdAt, updatedAt]
+          required: [id, tenantId, status, filterFields, createdAt, updatedAt]
           properties:
             id:
               type: string
@@ -3070,6 +3080,10 @@ components:
               type: string
               format: uri
               description: The fixed "manage subscriptions" link for this topic, for use in templates.
+            filterFields:
+              type: array
+              description: The ways subscribers can narrow the topic; empty if there are none.
+              items: { $ref: '#/components/schemas/FilterField' }
             createdAt:
               type: string
               format: date-time
@@ -3138,7 +3152,7 @@ components:
         externalSubjectId:
           type: string
           maxLength: 200
-          description: The tenant's own ID for the person, e.g. a user ID or BCSC GUID. Stored, never resolved.
+          description: The tenant's own ID for the person, e.g. a user ID or BCSC GUID. Stored encrypted, never resolved. If the contact already has one, this replaces it.
         filters:
           $ref: '#/components/schemas/Filters'
           description: The values the person chose for the topic's filter fields.
@@ -3328,6 +3342,9 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Filters'
             - type: 'null'
+        reason:
+          type: [string, 'null']
+          description: Why the subscription was ended, if the person or tenant said. For `OPT_OUT`.
         occurredAt:
           type: string
           format: date-time
@@ -3882,6 +3899,7 @@ components:
       properties:
         externalId:
           type: string
+          maxLength: 64
           description: The CSTAR tenant ID, the same one Notify uses.
         name:
           type: string
@@ -3903,8 +3921,14 @@ components:
 
     # ---------------------------------------------------------- Settings
     TenantSettings:
+      description: The tenant's settings as CHOSEN returns them, with every setting present.
+      allOf:
+        - $ref: '#/components/schemas/TenantSettingsUpdate'
+        - type: object
+          required: [redirectUrl, defaultPendingExpiryMinutes]
+    TenantSettingsUpdate:
       type: object
-      description: Settings that apply to all of the tenant's topics.
+      description: Settings that apply to all of the tenant's topics. Only the settings sent are changed.
       properties:
         redirectUrl:
           type: [string, 'null']

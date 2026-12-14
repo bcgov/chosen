@@ -125,6 +125,7 @@ services:
         name: ${ROUTE_PREFIX}user-api
         paths:
           - ${PATH_PREFIX}/api/v1/credentials
+          - ${PATH_PREFIX}/api/v1/tenant
           - ${PATH_PREFIX}/api/v1/admin
         plugins:
           - *frontendCors

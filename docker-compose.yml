@@ -70,7 +70,7 @@ services:
     image: *node-image
     # No host port: as when deployed, the only way to the backend is through Kong (:4800).
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api"]
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health/live"]
     working_dir: "/app"
     volumes: ["./backend:/app", "/app/node_modules"]
 

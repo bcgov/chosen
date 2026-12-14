@@ -14,3 +14,6 @@ export interface KeycloakToken {
 
 /** Name the Keycloak JWT strategy is registered under with Passport. */
 export const KEYCLOAK_JWT = 'keycloak-jwt'
+
+/** Name the strategy for services' tokens (the `apigw` realm) is registered under. */
+export const APIGW_JWT = 'apigw-jwt'

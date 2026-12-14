@@ -13,6 +13,12 @@ parameters:
   - name: DB_PASSWORD
     description: Password for the PostgreSQL connection user.
     required: true
+  - name: PII_ENCRYPTION_KEYS
+    description: Keys that encrypt addresses, as version:base64key pairs, comma-separated; each key 32 bytes.
+    required: true
+  - name: PII_HASH_KEY
+    description: Key for the lookup hashes of addresses, base64, at least 32 bytes. Never change it without recalculating every hash.
+    required: true
   - name: API_GATEWAY_LICENSE_PLATE
     description: License plate of the namespaces running the API Services Portal's Kong data plane.
     value: 264e6f
@@ -27,6 +33,18 @@ objects:
       database-name: ${PG_DATABASE}
       database-password: ${DB_PASSWORD}
       database-user: ${NAME}
+  # Losing these keys loses every address CHOSEN holds, so the secret is only ever created,
+  # never overwritten (the init deploy doesn't overwrite), and its source is kept outside the
+  # cluster.
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: ${NAME}-${ZONE}-pii
+      labels:
+        app: ${NAME}-${ZONE}
+    stringData:
+      encryption-keys: ${PII_ENCRYPTION_KEYS}
+      hash-key: ${PII_HASH_KEY}
   - apiVersion: networking.k8s.io/v1
     kind: NetworkPolicy
     metadata:

@@ -28,6 +28,12 @@ on:
       oc_token:
         description: OpenShift token
         required: true
+      pii_encryption_keys:
+        description: Keys that encrypt addresses (version:base64key pairs). Only used when the secret is first created.
+        required: true
+      pii_hash_key:
+        description: Key for addresses' lookup hashes (base64). Only used when the secret is first created.
+        required: true
       s3_user:
         description: S3 access key ID for backups
         required: false
@@ -53,6 +59,8 @@ jobs:
         id: deploy
         env:
           DB_PASSWORD: ${{ secrets.db_password }}
+          PII_ENCRYPTION_KEYS: ${{ secrets.pii_encryption_keys }}
+          PII_HASH_KEY: ${{ secrets.pii_hash_key }}
         with:
           file: common/openshift.init.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
@@ -63,6 +71,8 @@ jobs:
           # New NetworkPolicy names still apply; existing NP specs do not update.
           overwrite: false
           parameters: -p DB_PASSWORD="$DB_PASSWORD"
+            -p PII_ENCRYPTION_KEYS="$PII_ENCRYPTION_KEYS"
+            -p PII_HASH_KEY="$PII_HASH_KEY"
             -p ZONE="${{ inputs.target }}"
             -p NAME="${{ github.event.repository.name }}"
           triggers: ${{ inputs.triggers }}
@@ -83,9 +93,12 @@ jobs:
             parameters: -p DB_PVC_SIZE="256Mi"
           - name: backend
             file: backend/openshift.deploy.yml
-            # PR environments share DEV's SSO realm; TEST and PROD have their own.
+            # PR environments share DEV's SSO realms and gateway; TEST and PROD have their own.
             parameters: -p IMAGE_TAG="${{ inputs.tag }}"
               -p KEYCLOAK_ISSUER="https://${{ inputs.environment == 'prod' && 'loginproxy.gov.bc.ca' || inputs.environment == 'test' && 'test.loginproxy.gov.bc.ca' || 'dev.loginproxy.gov.bc.ca' }}/auth/realms/standard"
+              -p APIGW_ISSUER="https://${{ inputs.environment == 'prod' && 'loginproxy.gov.bc.ca' || inputs.environment == 'test' && 'test.loginproxy.gov.bc.ca' || 'dev.loginproxy.gov.bc.ca' }}/auth/realms/apigw"
+              -p APIGW_AUDIENCE="ap-gw-a88e8-default-${{ inputs.environment == 'prod' && 'prod' || inputs.environment == 'test' && 'test' || 'dev' }}"
+              -p CSTAR_API_URL="${{ vars.CSTAR_API_URL }}"
           - name: frontend
             file: frontend/openshift.deploy.yml
             parameters: -p IMAGE_TAG="${{ inputs.tag }}"

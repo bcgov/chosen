@@ -96,7 +96,8 @@ describe('ChosenAdminGuard', () => {
   }
 
   it("fetches the realm's keys from the issuer's certs URL", () => {
-    expect(jwks.requestedUris).toEqual([`${ISSUER}/protocol/openid-connect/certs`])
+    // AuthModule also registers the apigw strategy, which asks for its own realm's keys.
+    expect(jwks.requestedUris).toContain(`${ISSUER}/protocol/openid-connect/certs`)
   })
 
   it('lets through a valid token with the required role', async () => {
@@ -116,6 +117,16 @@ describe('ChosenAdminGuard', () => {
   it.each([
     ['a token issued to another client (azp)', '/admin', signToken({ azp: 'some-other-client' })],
     ['a token without the required role', '/admin', signToken({ client_roles: [] })],
+    [
+      'a token with only another SSO role',
+      '/admin',
+      signToken({ client_roles: ['SOME_OTHER_ROLE'] }),
+    ],
+    [
+      'a token whose SSO role is named like a CSTAR role',
+      '/admin',
+      signToken({ client_roles: [CstarRole.CHOSEN_OPERATIONS_ADMIN] }),
+    ],
     ['a route that declares no roles', '/admin/no-roles', signToken()],
     ['a route that declares only CSTAR roles', '/admin/cstar-only', signToken()],
   ])('rejects %s with 403', async (_case, path, token) => {

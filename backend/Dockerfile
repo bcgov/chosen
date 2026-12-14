@@ -25,7 +25,7 @@ COPY --from=build /app/dist ./dist
 
 # Boilerplate, not used in OpenShift/Kubernetes
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=3s CMD curl -f http://localhost:3000/api
+HEALTHCHECK --interval=30s --timeout=3s CMD curl -f http://localhost:3000/api/health/live
 
 # Nonroot user; Node 24 automatically respects cgroup memory limits
 USER nonroot
