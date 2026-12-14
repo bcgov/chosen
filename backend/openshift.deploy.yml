@@ -52,6 +52,12 @@ parameters:
   - name: CSTAR_API_URL
     description: CSTAR's API in this environment, which says which tenants a signed-in user belongs to.
     required: true
+  - name: PUBLIC_BASE_URL
+    description: Where CHOSEN's hosted pages are, for links in messages, e.g. https://chosen.digital.gov.bc.ca.
+    required: true
+  - name: PUBLIC_API_URL
+    description: CHOSEN's API through the gateway, ending in /api, for one-click unsubscribe, e.g. https://chosen.api.gov.bc.ca/api.
+    required: true
 objects:
   - apiVersion: apps/v1
     kind: Deployment
@@ -179,6 +185,15 @@ objects:
                   value: ${APIGW_AUDIENCE}
                 - name: CSTAR_API_URL
                   value: ${CSTAR_API_URL}
+                - name: PUBLIC_BASE_URL
+                  value: ${PUBLIC_BASE_URL}
+                - name: PUBLIC_API_URL
+                  value: ${PUBLIC_API_URL}
+                - name: LINK_SIGNING_KEYS
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${NAME}-${ZONE}-links
+                      key: signing-keys
                 - name: PII_ENCRYPTION_KEYS
                   valueFrom:
                     secretKeyRef:

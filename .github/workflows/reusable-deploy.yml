@@ -34,6 +34,9 @@ on:
       pii_hash_key:
         description: Key for addresses' lookup hashes (base64). Only used when the secret is first created.
         required: true
+      link_signing_keys:
+        description: Keys that sign the links in messages (version:base64key pairs). Only used when the secret is first created.
+        required: true
       s3_user:
         description: S3 access key ID for backups
         required: false
@@ -61,6 +64,7 @@ jobs:
           DB_PASSWORD: ${{ secrets.db_password }}
           PII_ENCRYPTION_KEYS: ${{ secrets.pii_encryption_keys }}
           PII_HASH_KEY: ${{ secrets.pii_hash_key }}
+          LINK_SIGNING_KEYS: ${{ secrets.link_signing_keys }}
         with:
           file: common/openshift.init.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
@@ -73,6 +77,7 @@ jobs:
           parameters: -p DB_PASSWORD="$DB_PASSWORD"
             -p PII_ENCRYPTION_KEYS="$PII_ENCRYPTION_KEYS"
             -p PII_HASH_KEY="$PII_HASH_KEY"
+            -p LINK_SIGNING_KEYS="$LINK_SIGNING_KEYS"
             -p ZONE="${{ inputs.target }}"
             -p NAME="${{ github.event.repository.name }}"
           triggers: ${{ inputs.triggers }}
@@ -99,6 +104,8 @@ jobs:
               -p APIGW_ISSUER="https://${{ inputs.environment == 'prod' && 'loginproxy.gov.bc.ca' || inputs.environment == 'test' && 'test.loginproxy.gov.bc.ca' || 'dev.loginproxy.gov.bc.ca' }}/auth/realms/apigw"
               -p APIGW_AUDIENCE="ap-gw-a88e8-default-${{ inputs.environment == 'prod' && 'prod' || inputs.environment == 'test' && 'test' || 'dev' }}"
               -p CSTAR_API_URL="${{ vars.CSTAR_API_URL }}"
+              -p PUBLIC_BASE_URL="${{ inputs.environment == 'prod' && 'https://chosen.digital.gov.bc.ca' || inputs.environment == 'test' && 'https://test.chosen.gov.bc.ca' || 'https://dev.chosen.gov.bc.ca' }}"
+              -p PUBLIC_API_URL="${{ inputs.environment == 'prod' && 'https://chosen.api.gov.bc.ca/api' || inputs.environment == 'test' && 'https://chosen.test.api.gov.bc.ca/api' || format('https://chosen.dev.api.gov.bc.ca/pr-{0}/api', inputs.target) }}"
           - name: frontend
             file: frontend/openshift.deploy.yml
             parameters: -p IMAGE_TAG="${{ inputs.tag }}"

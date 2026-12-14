@@ -13,7 +13,7 @@ This is the first draft of the Common Hosted Subscription for Event Notification
 | # | Decision |
 |---|---|
 | 1 | A subscriber chooses **topics**. Each topic declares its own **filter fields**, which makes the model generic. Phase 1 supports exact matches; a field can take several values. Phase 2 adds numeric thresholds. |
-| 2 | The concept is called a **topic**, not an event. A topic that's sent for one of the tenant's Notify events takes the event's code as its key, so Notify and the LOB app name it the same way. A topic has one identifier, never two. |
+| 2 | The concept is called a **topic**, not an event. A topic that's sent for one of the tenant's Notify events takes the event's short name as its key, so Notify and the LOB app name it the same way. A topic has one identifier, never two. |
 | 3 | CHOSEN stores **verified addresses**, plus an optional external subject ID. It doesn't look up identities from other systems. |
 | 4 | `STOP` unsubscribes a number from all of its SMS subscriptions, with every tenant. It isn't a suppression: CHOSEN records which subscriptions it ended, so `START` restores exactly those, and anything the person subscribes to afterwards is a fresh opt-in. Opt-outs are self-managed at the provider, so CHOSEN replies, with a link where the person can choose alerts to restore. Topic keywords (e.g. `ROADS OFF`) and links hosted by CHOSEN opt out of one topic. |
 | 5 | Notify owns the phone numbers and receives inbound texts. It forwards them to CHOSEN as webhooks, and CHOSEN never connects to an SMS provider. |
@@ -73,7 +73,7 @@ erDiagram
     topic {
         uuid id PK
         uuid tenant_id FK
-        varchar key "unique per tenant; a Notify event code if sent for one"
+        varchar key "unique per tenant; a Notify event's short name if sent for one"
         boolean confirmation_required "double opt-in, every channel"
         varchar name
         varchar description
@@ -223,7 +223,7 @@ erDiagram
 - Issuing, rotating and revoking are recorded in `audit_event`.
 
 **`topic`**: something a person can subscribe to, such as road-closure alerts. Its `key` is what apps and Notify pass to the API, and it's unique within a tenant.
-- **Key and Notify events:** a topic sent for one of the tenant's Notify events uses the event's code as its `key`, such as `road-closures`. Both are unique within a tenant and follow the same format (up to 64 lower-case letters or digits, in groups separated by single hyphens, Notify's rule for event short names). The key never changes, so Notify passes its event code to `get_recipients` as the topic key, and the event's values are the filters. There's no separate event-code column: two names for one topic would need rules to keep them in step. The link holds only by the names matching; a mismatch makes `get_recipients` return 404, never the wrong people.
+- **Key and Notify events:** a topic sent for one of the tenant's Notify events uses the event's short name as its `key`, such as `road-closures`. Both are unique within a tenant and follow the same format (up to 64 lower-case letters or digits, in groups separated by single hyphens, Notify's rule for event short names). The key never changes, so Notify passes the event's short name to `get_recipients` as the topic key, and the event's values are the filters. There's no separate event-name column: two names for one topic would need rules to keep them in step. The link holds only by the names matching; a mismatch makes `get_recipients` return 404, never the wrong people.
 - `tenant_id` is set from the caller's credential when the topic is created, never from the request body, and never changes. The API returns it as `tenantId`, the tenant's CSTAR ID (`external_id`).
 - `confirmation_required`: double opt-in, set for the whole topic rather than per channel. New subscriptions stay `PENDING` until the person confirms: by the link for email, and by replying `YES` (or `<keyword> YES`) or the link for SMS. Each channel then needs a confirmation template. Changing it affects only new subscriptions.
 - `pending_expiry_minutes`: how long an unconfirmed subscription waits before it becomes `EXPIRED`, when the topic requires confirmation. Empty means the tenant's `default_pending_expiry_minutes`.
@@ -302,9 +302,16 @@ erDiagram
 - `RESUBSCRIBE`: the link in CHOSEN's STOP reply. It belongs to an `sms_opt_out`, not a contact, because the page spans tenants. Single use, and it expires after 7 days or when the opt-out is closed.
 - For SMS `CONFIRM`, `notify_notification_id` is Notify's ID for the confirmation send, so a traced `YES` can be matched to it exactly.
 
-**Unsubscribe links are not stored in a table.** `get_recipients` would otherwise write a row for every recipient on every send. Each link instead carries a signed value made from the subscription ID and its `token_version`. CHOSEN checks the signature when the link is used. Increasing `token_version` cancels all of that subscription's old links.
+**Unsubscribe links are not stored in a table.** `get_recipients` would otherwise write a row for every recipient on every send. Each link instead carries a signed token made from the subscription ID and its `token_version` (`LinkTokenService`): 23 bytes of claims and a 16-byte HMAC-SHA256, 52 characters in base64url, short enough for a text. The keys come from `LINK_SIGNING_KEYS`, versioned so they can be rotated without breaking links already sent. CHOSEN checks the signature, and that the `token_version` is still current, when the link is used. Increasing `token_version`, which unsubscribing and subscribing again both do, cancels all of that subscription's old links. The links don't expire, because they sit in inboxes for years.
 
 **`audit_event`**: changes to tenants, topics and settings, with who made each change and what changed. Subscription changes go in `consent_event`, not here. `changes` holds one entry for each field that changed, with its value before and after as text (JSON for a list or object), so the API can return one typed shape for every kind of entity.
+
+### CSTAR role cache
+
+**`cstar_role_cache`**: CSTAR's answer to "what are this staff member's CHOSEN roles in this tenant?", kept for 15 seconds so a burst of page loads in CHOSEN's UI doesn't become a burst of CSTAR calls and hit its rate limit. It's in Postgres so every pod shares it; Notify keeps the same thing in Redis, which CHOSEN doesn't run. Only a member's roles are kept: "not a member" and failures are asked again every time, so someone just added isn't turned away and an outage can't lock anyone out. A failed read or write of the cache falls back to asking CSTAR.
+- `UNLOGGED`: cheaper to write, and empty after a crash, which only costs fresh CSTAR calls.
+- One row per staff member and tenant, overwritten on each lookup, so it stays the size of the staff list and needs no cleanup.
+- A role taken away in CSTAR keeps working until the row expires, at most 15 seconds.
 
 ### Lookup tables
 
@@ -312,14 +319,18 @@ erDiagram
 
 ## How `get_recipients` uses this
 
-Notify calls `get_recipients(topic, channel, filters, sender)`, naming the topic by its key, which for an event is the event's code. `sender` is the SMS number Notify will send from. CHOSEN returns contacts that meet all of these conditions:
+Notify calls `get_recipients(topic, channel, filters, sender)`, naming the topic by its key, which for an event is the event's short name. `sender` is the SMS number Notify will send from. CHOSEN returns contacts that meet all of these conditions:
 1. The contact has an `ACTIVE` subscription to the topic on that channel. A number that texted `STOP` fails here, because `STOP` unsubscribed it.
 2. For every filter field where the subscriber chose values, at least one of their values is among the values Notify passed.
 3. The contact has no active `suppression` for its address:
    - for SMS, none of this tenant's, for this sender number or for every sender;
    - for email, none that applies to every tenant, and none for this tenant.
 
-Each recipient comes back with its address and a signed `unsubscribeUrl`. Results are returned a page at a time.
+A filter field Notify leaves out doesn't restrict anyone; one it sends with no values matches only subscribers who chose none. A suspended tenant's topics have no recipients.
+
+Each recipient comes back with its address and two links carrying the same signed token: `unsubscribeUrl`, the hosted page, for the message body, and `oneClickUnsubscribeUrl`, the API, for the email's `List-Unsubscribe` header.
+
+**Every recipient, in one streamed response.** A topic can have hundreds of thousands of subscribers. CHOSEN reads them in subscription ID order, 1,000 at a time, inside one `REPEATABLE READ` transaction, so the whole list is one moment's view, and writes each batch out before reading the next. Each batch starts after the last ID of the one before, which `idx_subscription_topic_status_id (topic_id, status, id)` makes a direct index lookup rather than a fresh sort of every match. Measured locally, 100,000 subscribers take about 2.5 seconds and 1,000,000 about 28, with flat memory. Kong passes the response through unbuffered.
 
 ## Encryption
 

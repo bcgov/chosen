@@ -1,6 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common'
 import request from 'supertest'
-import { CstarClient } from '../src/cstar/cstar.client'
+import { CstarClient } from '../src/services/cstar/cstar.client'
 import type { TestApp } from './support/app'
 import { createTestApp } from './support/app'
 import { sql } from './support/database'

@@ -5,12 +5,12 @@ import request from 'supertest'
 import {
   NotifyClientGuard,
   TenantClientGuard,
-} from '../src/api-clients/guards/service-client.guard'
+} from '../src/api/api-clients/guards/service-client.guard'
 import { authenticatesCaller } from '../src/common/decorators/authenticates-caller.decorator'
 import { IS_PUBLIC_KEY } from '../src/common/decorators/public.decorator'
 import { ROLES_KEY } from '../src/common/decorators/roles.decorator'
 import { ChosenAdminGuard } from '../src/common/guards/chosen-admin.guard'
-import { TenantUserGuard } from '../src/cstar/tenant-user.guard'
+import { TenantUserGuard } from '../src/services/cstar/tenant-user.guard'
 import { buildOpenApiConfig } from '../src/docs/openapi-config'
 import { CstarRole } from '../src/enum/cstar-role.enum'
 import { SsoRole } from '../src/enum/sso-role.enum'

@@ -11,11 +11,13 @@ import { ExplicitAuthGuard } from './common/guards/explicit-auth.guard'
 import { AuthModule } from './auth/auth.module'
 import { ProblemFilter } from './common/problem/problem.filter'
 import { createValidationPipe } from './common/validation/validation.pipe'
-import { ApiClientsModule } from './api-clients/api-clients.module'
-import { TenantsModule } from './tenants/tenants.module'
-import { TopicsModule } from './topics/topics.module'
-import { SubscriptionsModule } from './subscriptions/subscriptions.module'
+import { ApiClientsModule } from './api/api-clients/api-clients.module'
+import { TenantsModule } from './api/admin/tenants/tenants.module'
+import { TenantSettingsModule } from './api/tenant-settings/tenant-settings.module'
+import { TopicsModule } from './api/topics/topics.module'
+import { SubscriptionsModule } from './api/subscriptions/subscriptions.module'
 import { PersonalDataModule } from './personal-data/personal-data.module'
+import { RecipientsModule } from './api/recipients/recipients.module'
 
 @Module({
   imports: [
@@ -26,8 +28,10 @@ import { PersonalDataModule } from './personal-data/personal-data.module'
     ApiClientsModule,
     PersonalDataModule,
     TenantsModule,
+    TenantSettingsModule,
     TopicsModule,
     SubscriptionsModule,
+    RecipientsModule,
   ],
   controllers: [MetricsController, HealthController],
   // Registered here rather than in bootstrap() so every app built from AppModule, tests

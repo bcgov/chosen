@@ -38,6 +38,7 @@ jobs:
       oc_token: ${{ secrets.oc_token }}
       pii_encryption_keys: ${{ secrets.pii_encryption_keys }}
       pii_hash_key: ${{ secrets.pii_hash_key }}
+      link_signing_keys: ${{ secrets.link_signing_keys }}
     with:
       environment: test
       target: test
@@ -61,6 +62,7 @@ jobs:
       oc_token: ${{ secrets.oc_token }}
       pii_encryption_keys: ${{ secrets.pii_encryption_keys }}
       pii_hash_key: ${{ secrets.pii_hash_key }}
+      link_signing_keys: ${{ secrets.link_signing_keys }}
       s3_user: ${{ secrets.s3_user }}
       s3_password: ${{ secrets.s3_password }}
     with:

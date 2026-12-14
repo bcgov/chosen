@@ -1,14 +1,15 @@
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { ApiClient } from './api-clients/entities/api-client.entity'
-import { Tenant } from './tenants/entities/tenant.entity'
-import { Topic } from './topics/entities/topic.entity'
-import { TopicChannel } from './topics/entities/topic-channel.entity'
-import { FilterField } from './topics/entities/filter-field.entity'
-import { Contact } from './subscriptions/entities/contact.entity'
-import { Subscription } from './subscriptions/entities/subscription.entity'
-import { SubscriptionFilterValue } from './subscriptions/entities/subscription-filter-value.entity'
-import { ConsentEvent } from './subscriptions/entities/consent-event.entity'
+import { ApiClient } from './api/api-clients/entities/api-client.entity'
+import { Tenant } from './api/admin/tenants/entities/tenant.entity'
+import { Topic } from './api/topics/entities/topic.entity'
+import { TopicChannel } from './api/topics/entities/topic-channel.entity'
+import { FilterField } from './api/topics/entities/filter-field.entity'
+import { Contact } from './api/subscriptions/entities/contact.entity'
+import { Subscription } from './api/subscriptions/entities/subscription.entity'
+import { SubscriptionFilterValue } from './api/subscriptions/entities/subscription-filter-value.entity'
+import { ConsentEvent } from './api/subscriptions/entities/consent-event.entity'
+import { CstarRoleCache } from './services/cstar/entities/cstar-role-cache.entity'
 
 const dbHost = process.env.POSTGRES_HOST || 'localhost'
 const dbUser = process.env.POSTGRES_USER || 'postgres'
@@ -38,6 +39,7 @@ const dbSchema = process.env.POSTGRES_SCHEMA || 'chosen'
         Subscription,
         SubscriptionFilterValue,
         ConsentEvent,
+        CstarRoleCache,
       ],
       synchronize: false, // Flyway owns the schema (migrations/sql)
       logging: process.env.NODE_ENV !== 'production' ? ['query', 'error'] : ['error'],

@@ -19,6 +19,9 @@ parameters:
   - name: PII_HASH_KEY
     description: Key for the lookup hashes of addresses, base64, at least 32 bytes. Never change it without recalculating every hash.
     required: true
+  - name: LINK_SIGNING_KEYS
+    description: Keys that sign the links in messages, as version:base64key pairs, comma-separated; versions 1 to 255, each key at least 32 bytes.
+    required: true
   - name: API_GATEWAY_LICENSE_PLATE
     description: License plate of the namespaces running the API Services Portal's Kong data plane.
     value: 264e6f
@@ -45,6 +48,16 @@ objects:
     stringData:
       encryption-keys: ${PII_ENCRYPTION_KEYS}
       hash-key: ${PII_HASH_KEY}
+  # Losing these keys breaks every unsubscribe link already sent, so like the PII keys the
+  # secret is only ever created, never overwritten, and its source is kept outside the cluster.
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: ${NAME}-${ZONE}-links
+      labels:
+        app: ${NAME}-${ZONE}
+    stringData:
+      signing-keys: ${LINK_SIGNING_KEYS}
   - apiVersion: networking.k8s.io/v1
     kind: NetworkPolicy
     metadata:

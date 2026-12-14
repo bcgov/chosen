@@ -28,6 +28,9 @@ export default defineConfig({
       // Test-only keys, never used anywhere else.
       PII_ENCRYPTION_KEYS: "1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
       PII_HASH_KEY: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+      LINK_SIGNING_KEYS: "1:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+      PUBLIC_BASE_URL: "https://chosen.example.test",
+      PUBLIC_API_URL: "https://chosen.api.example.test/api",
     },
     coverage: {
       provider: "v8",
