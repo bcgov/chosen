@@ -9,7 +9,7 @@ import type { TestApp, TestTenant } from './support/app'
 import { createTenantWithClient, createTestApp, serviceToken } from './support/app'
 import { sql } from './support/database'
 
-vi.mock('jwks-rsa', async () => (await import('./support/tokens')).jwksRsaMock)
+vi.mock('jwks-rsa', async () => (await import('./support/tokens.js')).jwksRsaMock)
 
 // 555 numbers and example.com addresses only: never real recipient data.
 const ROAD_CLOSURES = {

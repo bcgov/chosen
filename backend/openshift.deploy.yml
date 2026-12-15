@@ -194,6 +194,11 @@ objects:
                     secretKeyRef:
                       name: ${NAME}-${ZONE}-links
                       key: signing-keys
+                - name: NOTIFY_WEBHOOK_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${NAME}-${ZONE}-notify
+                      key: webhook-secret
                 - name: PII_ENCRYPTION_KEYS
                   valueFrom:
                     secretKeyRef:

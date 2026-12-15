@@ -25,8 +25,9 @@ Status: building, one step at a time, each with its own migration. Done so far:
 3. Contacts, subscriptions, filter values and consent history (`/topics/{key}/subscriptions`, `/subscriptions`, `/contacts`), with addresses encrypted. Migration `V1.3.0`.
 4. Recipients (`POST /recipients/query`, Notify only): every matching recipient in one streamed response, with signed unsubscribe links (`src/links/`). Migration `V1.4.0` (an index).
 - A 15-second cache of CSTAR's role answers, shared by every pod (`cstar_role_cache`). Migration `V1.5.0`.
+5. Suppressions (`/suppressions`, list, create and lift) and Notify's delivery-events webhook (`/inbound/delivery-events`: hard bounces and complaints, signed with `NotifyWebhookGuard`). Recipients leave out suppressed addresses, and `suppressed` is real. Migration `V1.6.0`. Inbound texts, and `SMS_OPTED_OUT`, wait until CHOSEN can reply through Notify.
 
-Not built yet, on purpose: sending the confirmation and welcome messages (a stand-in logs them; see `src/services/notify/subscription-messages.ts`), `changeContactAddress` and `resendConfirmation` (both need the confirmation links of step 6), expiring pending subscriptions, the `suppressed` flag (always `false` until suppressions, step 5; recipients don't check suppressions yet either), and the `/public/*` routes the unsubscribe links point to (step 6).
+Not built yet, on purpose: sending the confirmation and welcome messages (a stand-in logs them; see `src/services/notify/subscription-messages.ts`), `changeContactAddress` and `resendConfirmation` (both need the confirmation links of step 6), expiring pending subscriptions, and the `/public/*` routes the unsubscribe links point to (step 6).
 
 **The API contract is moving into the code.** Nest's generated document (`/api/docs`) becomes the contract as each route is built, with the same documentation `docs/openapi.yaml` has: every operation, property and response described, and schemas named as the design names them (`@ApiSchema({ name: 'Tenant' })`, not `TenantDto`). `test/openapi-docs.e2e-spec.ts` enforces it. Until a route is built, the YAML still describes it; keep the two in step for built routes.
 

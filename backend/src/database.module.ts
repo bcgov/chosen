@@ -10,6 +10,7 @@ import { Subscription } from './api/subscriptions/entities/subscription.entity'
 import { SubscriptionFilterValue } from './api/subscriptions/entities/subscription-filter-value.entity'
 import { ConsentEvent } from './api/subscriptions/entities/consent-event.entity'
 import { CstarRoleCache } from './services/cstar/entities/cstar-role-cache.entity'
+import { Suppression } from './api/suppressions/entities/suppression.entity'
 
 const dbHost = process.env.POSTGRES_HOST || 'localhost'
 const dbUser = process.env.POSTGRES_USER || 'postgres'
@@ -40,6 +41,7 @@ const dbSchema = process.env.POSTGRES_SCHEMA || 'chosen'
         SubscriptionFilterValue,
         ConsentEvent,
         CstarRoleCache,
+        Suppression,
       ],
       synchronize: false, // Flyway owns the schema (migrations/sql)
       logging: process.env.NODE_ENV !== 'production' ? ['query', 'error'] : ['error'],

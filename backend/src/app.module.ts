@@ -18,6 +18,8 @@ import { TopicsModule } from './api/topics/topics.module'
 import { SubscriptionsModule } from './api/subscriptions/subscriptions.module'
 import { PersonalDataModule } from './personal-data/personal-data.module'
 import { RecipientsModule } from './api/recipients/recipients.module'
+import { SuppressionsModule } from './api/suppressions/suppressions.module'
+import { InboundModule } from './api/inbound/inbound.module'
 
 @Module({
   imports: [
@@ -32,6 +34,8 @@ import { RecipientsModule } from './api/recipients/recipients.module'
     TopicsModule,
     SubscriptionsModule,
     RecipientsModule,
+    SuppressionsModule,
+    InboundModule,
   ],
   controllers: [MetricsController, HealthController],
   // Registered here rather than in bootstrap() so every app built from AppModule, tests

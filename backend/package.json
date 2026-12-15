@@ -58,6 +58,7 @@
     "@types/express": "^5.0.0",
     "@types/node": "^26.0.0",
     "@types/passport-jwt": "^4.0.2",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^7.0.0",
     "@vitest/coverage-v8": "^5.0.0",
     "eslint": "^10.2.0",

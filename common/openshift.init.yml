@@ -22,6 +22,9 @@ parameters:
   - name: LINK_SIGNING_KEYS
     description: Keys that sign the links in messages, as version:base64key pairs, comma-separated; versions 1 to 255, each key at least 32 bytes.
     required: true
+  - name: NOTIFY_WEBHOOK_SECRET
+    description: The secret Notify signs its webhooks to CHOSEN with, at least 32 characters; the same value is configured in Notify.
+    required: true
   - name: API_GATEWAY_LICENSE_PLATE
     description: License plate of the namespaces running the API Services Portal's Kong data plane.
     value: 264e6f
@@ -58,6 +61,16 @@ objects:
         app: ${NAME}-${ZONE}
     stringData:
       signing-keys: ${LINK_SIGNING_KEYS}
+  # Shared with Notify, which signs its webhooks with it. Created once; to rotate it, change it
+  # here and in Notify together.
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: ${NAME}-${ZONE}-notify
+      labels:
+        app: ${NAME}-${ZONE}
+    stringData:
+      webhook-secret: ${NOTIFY_WEBHOOK_SECRET}
   - apiVersion: networking.k8s.io/v1
     kind: NetworkPolicy
     metadata:

@@ -137,10 +137,13 @@ erDiagram
         uuid id PK
         uuid tenant_id FK "null = every tenant"
         varchar channel FK
-        varchar address_hash "hash only"
+        bytea address_encrypted
+        varchar address_hash "lookup hash"
+        smallint key_version
         varchar sender "SMS sender number; null for email"
         varchar reason FK "BOUNCE COMPLAINT MANUAL"
         varchar note
+        varchar notify_event_id UK "delivery event that caused it"
         timestamptz suppressed_at
         timestamptz lifted_at
     }
@@ -275,7 +278,7 @@ erDiagram
 - **Order.** Inbound texts can arrive out of order. A `STOP` that the provider received before a `START` already processed for the same number and sender is recorded but ends nothing.
 - Tenants see their subscription become `UNSUBSCRIBED` with method `SMS_STOP`, but not which service's message the person was answering.
 
-**`suppression`**: "don't send to this address". It stores only the address's lookup hash, because matching never needs the address itself. Some rows apply to every tenant, so `tenant_id` is empty on those:
+**`suppression`**: "don't send to this address". Matching uses the address's lookup hash; the address is also stored encrypted, so a tenant can see what it suppressed even when it has no contact with that address. Some rows apply to every tenant, so `tenant_id` is empty on those:
 
 | Cause | `tenant_id` | `sender` | Applies to |
 |---|---|---|---|
@@ -283,9 +286,11 @@ erDiagram
 | Email spam complaint | the tenant whose email was reported | empty | That tenant only |
 | Manual, by a tenant admin | that tenant | empty, or a sender number | That tenant only |
 
-- A tenant lifts one of its own suppressions by setting `lifted_at`; rows are never deleted.
+- A tenant lifts one of its own suppressions by setting `lifted_at`; rows are never deleted. Nobody can lift a hard bounce yet: a CHOSEN-admin route will, with the admin UI.
+- Only one suppression is in force for a given tenant (or every tenant), address and sender (`uq_suppression_active`). Suppressing again returns it, and a delivery event for an address already suppressed changes nothing.
+- `notify_event_id` is unique, so a delivery event Notify sends twice is processed once.
 - An SMS `STOP` isn't a suppression; see `sms_opt_out`.
-- Tenants can see that one of their own contacts is suppressed, but not why, or for which other services.
+- Tenants see a shared hard bounce only when it matches one of their own contacts, and never its reason. They can't see other tenants' suppressions.
 
 **`consent_event`**: append-only proof of every change to a subscription (a trigger refuses updates and deletes), including filter changes (`FILTERS_CHANGED`). It records who did it, how (API, link, keyword, STOP, admin), what wording they were shown, when, and from which IP address. The wording is optional on `subscribe`, so `consent_text` is null when the LOB app doesn't send it; for confirmations, it's the message CHOSEN sent. This is what we produce if anyone asks for evidence of consent.
 
@@ -339,7 +344,7 @@ Addresses and other personal data are encrypted by CHOSEN before they're written
 | Table | Encrypted | Lookup hash | Plain text |
 |---|---|---|---|
 | `contact` | `address`, `external_subject_id` | both | everything else |
-| `suppression` | nothing stored | `address` | everything else |
+| `suppression` | `address` | `address` | everything else |
 | `sms_opt_out` | nothing stored | `phone` | everything else |
 | `inbound_message` | `from_address`, `body` | `from_address` | sender, outcome, times |
 

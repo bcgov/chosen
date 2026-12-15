@@ -9,12 +9,11 @@ import {
   ValidateIf,
 } from 'class-validator'
 import { Channel } from '../../../common/channel.enum'
+import { E164 } from '../../../common/phone'
 import type { Filters } from '../../subscriptions/filters'
 import { IsFilters } from '../../subscriptions/filters'
 import { FILTERS_SCHEMA } from '../../subscriptions/schemas/fields'
 import { TOPIC_KEY } from '../../topics/schemas/fields'
-
-const E164 = /^\+[1-9]\d{1,14}$/
 
 @ApiSchema({ name: 'RecipientQuery' })
 export class RecipientQueryDto {

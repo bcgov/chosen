@@ -6,7 +6,7 @@ import { createTestApp } from './support/app'
 import { sql } from './support/database'
 import { signToken } from './support/tokens'
 
-vi.mock('jwks-rsa', async () => (await import('./support/tokens')).jwksRsaMock)
+vi.mock('jwks-rsa', async () => (await import('./support/tokens.js')).jwksRsaMock)
 
 const TENANT = 'c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60'
 const UNREGISTERED = '2e8f4a6c-5b3d-4c7e-8a9f-1d2c3b4a5e02'

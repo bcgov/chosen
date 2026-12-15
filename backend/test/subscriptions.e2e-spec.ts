@@ -3,7 +3,7 @@ import type { TestApp, TestTenant } from './support/app'
 import { createTenantWithClient, createTestApp } from './support/app'
 import { sql } from './support/database'
 
-vi.mock('jwks-rsa', async () => (await import('./support/tokens')).jwksRsaMock)
+vi.mock('jwks-rsa', async () => (await import('./support/tokens.js')).jwksRsaMock)
 
 // 555 numbers and example.com addresses only: never real recipient data.
 const PHONE = '+12505550123'
@@ -256,7 +256,7 @@ describe('subscriptions and contacts', () => {
       const actions: string[] = []
       let cursor: string | null = null
       do {
-        const page = await as(roads)
+        const page: request.Response = await as(roads)
           .get(
             `/api/v1/subscriptions/${subscriptionId}/consent-events?limit=3${cursor ? `&cursor=${cursor}` : ''}`,
           )

@@ -39,6 +39,7 @@ jobs:
       pii_encryption_keys: ${{ secrets.pii_encryption_keys }}
       pii_hash_key: ${{ secrets.pii_hash_key }}
       link_signing_keys: ${{ secrets.link_signing_keys }}
+      notify_webhook_secret: ${{ secrets.notify_webhook_secret }}
     with:
       environment: test
       target: test
@@ -63,6 +64,7 @@ jobs:
       pii_encryption_keys: ${{ secrets.pii_encryption_keys }}
       pii_hash_key: ${{ secrets.pii_hash_key }}
       link_signing_keys: ${{ secrets.link_signing_keys }}
+      notify_webhook_secret: ${{ secrets.notify_webhook_secret }}
       s3_user: ${{ secrets.s3_user }}
       s3_password: ${{ secrets.s3_password }}
     with:

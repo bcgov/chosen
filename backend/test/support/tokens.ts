@@ -5,7 +5,7 @@ import { generateKeyPairSync, sign } from 'node:crypto'
  * by mocking jwks-rsa to return {@link publicKeyPem}:
  *
  * ```ts
- * vi.mock('jwks-rsa', async () => (await import('./support/tokens')).jwksRsaMock)
+ * vi.mock('jwks-rsa', async () => (await import('./support/tokens.js')).jwksRsaMock)
  * ```
  */
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 })

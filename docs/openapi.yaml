@@ -687,8 +687,9 @@ paths:
       summary: List suppressions that affect the tenant's contacts
       description: |
         Includes the tenant's own suppressions and shared ones (email hard bounces) that match one
-        of its contacts. The reason for a shared suppression isn't shown. An SMS `STOP` isn't a
-        suppression: it unsubscribes the number's subscriptions (see `receiveInboundSms`).
+        of its contacts. The reason for a shared suppression isn't shown. Newest first. An SMS
+        `STOP` isn't a suppression: it unsubscribes the number's subscriptions (see
+        `receiveInboundSms`).
       parameters:
         - name: channel
           in: query
@@ -713,11 +714,17 @@ paths:
               examples:
                 suppressionPage: { $ref: '#/components/examples/SuppressionPage' }
               schema: { $ref: '#/components/schemas/SuppressionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Suppressions]
       operationId: createSuppression
       summary: Suppress an address for this tenant
+      description: |
+        Stops the tenant's topics sending to the address, without changing its subscriptions:
+        they stay as they are, with `suppressed` set, and aren't returned as recipients. If the
+        address is already suppressed the same way, the suppression in force is returned with
+        `200`.
       requestBody:
         required: true
         content:
@@ -726,6 +733,11 @@ paths:
               suppressionCreate: { $ref: '#/components/examples/SuppressionCreate' }
             schema: { $ref: '#/components/schemas/SuppressionCreate' }
       responses:
+        '200':
+          description: Already suppressed; the suppression in force.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Suppression' }
         '201':
           description: The suppression.
           content:
@@ -750,7 +762,8 @@ paths:
       summary: Lift one of the tenant's suppressions
       description: |
         Only the tenant's own suppressions (manual or spam complaint) can be lifted. A shared
-        hard bounce applies to every tenant, so one tenant can't lift it.
+        hard bounce applies to every tenant, so one tenant can't lift it. Lifting one that's
+        already lifted returns it unchanged.
       responses:
         '200':
           description: The suppression, now lifted.
@@ -976,9 +989,10 @@ paths:
         |---|---|
         | `EMAIL_HARD_BOUNCE` | Suppresses the address for every tenant. |
         | `EMAIL_COMPLAINT` | Suppresses the address for `tenantId` only. |
-        | `SMS_OPTED_OUT` | The provider refused to send because the number is on its opt-out list. Treated as a `STOP` from the number to `sender`, in case CHOSEN missed it, but with no reply, because the provider wouldn't deliver one. |
+        | `SMS_OPTED_OUT` | The provider refused to send because the number is on its opt-out list. Treated as a `STOP` from the number to `sender`, in case CHOSEN missed it, but with no reply, because the provider wouldn't deliver one. **Not handled yet:** refused with `422` until inbound texts are built, so Notify keeps it. |
 
-        Idempotent on `eventId`.
+        Idempotent on `eventId`, and an event for an address already suppressed the same way
+        changes nothing.
       requestBody:
         required: true
         content:
@@ -988,9 +1002,24 @@ paths:
               deliveryEventComplaint: { $ref: '#/components/examples/DeliveryEventComplaint' }
             schema: { $ref: '#/components/schemas/DeliveryEvent' }
       responses:
-        '204': { description: The event was processed. }
+        '204': { description: 'The event was processed, or had been already.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: The credentials aren't Notify's.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: CHOSEN has no tenant with that ID.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: The event's type and channel don't match, or CHOSEN doesn't handle the type yet.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 
   # ----------------------------------------------------------------- Public
   /public/confirmations/{token}:
@@ -1647,11 +1676,11 @@ components:
     webhookSignature:
       type: apiKey
       in: header
-      name: X-Notify-Signature
+      name: X-Webhook-Signature
       description: |
-        HMAC signature on the body of a webhook from Notify, made with the secret shared when
-        CHOSEN's system-level webhook was registered. Required together with `notifyAuth`. The
-        exact header and algorithm follow Notify's webhook delivery.
+        `sha256=<hex>`: the HMAC-SHA256 of the raw request body, made with the secret CHOSEN and
+        Notify share, as Notify signs its webhook deliveries. Required together with
+        `notifyAuth`. A missing or wrong signature is `401`, checked before the body is acted on.
     adminAuth:
       type: http
       scheme: bearer
@@ -3297,14 +3326,14 @@ components:
           description: Whether an email address or a phone number is suppressed.
         address:
           $ref: '#/components/schemas/Address'
-          description: Shown from the tenant's matching contact; CHOSEN stores only a hash.
+          description: The address that is suppressed. Stored encrypted, with a lookup hash for matching.
         sender:
           type: [string, 'null']
           description: SMS only. The sender number the suppression applies to. `null` means every sender.
         scope:
           type: string
           enum: [TENANT, SHARED]
-          description: '`SHARED` suppressions apply to every tenant: email hard bounces.'
+          description: "`TENANT`: the tenant's own. `SHARED`: applies to every tenant (an email hard bounce), shown only when it matches one of the tenant's contacts."
         reason:
           type: [string, 'null']
           enum: [MANUAL, COMPLAINT, null]
@@ -3759,7 +3788,7 @@ components:
       properties:
         items:
           type: array
-          description: The suppressions on this page.
+          description: The suppressions on this page, newest first.
           items: { $ref: '#/components/schemas/Suppression' }
         nextCursor:
           type: [string, 'null']

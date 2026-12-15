@@ -5,7 +5,7 @@ import request from 'supertest'
 import { createTestSchema, dropTestSchema, sql } from './support/database'
 import { adminToken } from './support/tokens'
 
-vi.mock('jwks-rsa', async () => (await import('./support/tokens')).jwksRsaMock)
+vi.mock('jwks-rsa', async () => (await import('./support/tokens.js')).jwksRsaMock)
 
 const ROADS = {
   externalId: 'c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60',
@@ -21,7 +21,7 @@ describe('/api/v1/admin/tenants', () => {
     schema = await createTestSchema()
     // DatabaseModule reads the schema when it's first imported, so set it before importing.
     process.env.POSTGRES_SCHEMA = schema
-    const { AppModule } = await import('../src/app.module')
+    const { AppModule } = await import('../src/app.module.js')
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile()
     app = moduleRef.createNestApplication({ logger: false })
     app.setGlobalPrefix('api')

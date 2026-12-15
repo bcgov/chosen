@@ -14,6 +14,8 @@ import { metricsMiddleware } from './middleware/prom'
 export async function bootstrap() {
   const app: NestExpressApplication = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: customLogger,
+    // Webhook signatures are checked over the exact bytes Notify sent.
+    rawBody: true,
   })
   app.use(helmet())
   app.enableCors()

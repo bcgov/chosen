@@ -23,7 +23,7 @@ describe('PiiCryptoService', () => {
   it('refuses a value that was altered', () => {
     const crypto = service(`1:${key(1)}`)
     const { value, keyVersion } = crypto.encrypt('person@example.com')
-    value[value.length - 1] ^= 0xff
+    value[value.length - 1] = value.at(-1)! ^ 0xff
     expect(() => crypto.decrypt(value, keyVersion)).toThrow()
   })
 

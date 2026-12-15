@@ -8,11 +8,10 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm'
 import type { EntityManager } from 'typeorm'
 import { DataSource, QueryFailedError } from 'typeorm'
-import { Channel } from '../../common/channel.enum'
 import { decodeCursor, encodeCursor } from '../../common/pagination/cursor'
 import type { SubscriptionMessages } from '../../services/notify/subscription-messages'
 import { SUBSCRIPTION_MESSAGES } from '../../services/notify/subscription-messages'
-import { requireAddress } from '../../personal-data/address'
+import { guessChannel, requireAddress } from '../../personal-data/address'
 import { PiiCryptoService } from '../../personal-data/pii-crypto.service'
 import type { Tenant } from '../admin/tenants/entities/tenant.entity'
 import type { Topic } from '../topics/entities/topic.entity'
@@ -446,9 +445,4 @@ function isUniqueViolation(error: unknown): boolean {
     error instanceof QueryFailedError &&
     (error.driverError as { code?: string }).code === UNIQUE_VIOLATION
   )
-}
-
-/** For lookups by address without a channel: email addresses have an @, phone numbers don't. */
-export function guessChannel(address: string): Channel {
-  return address.includes('@') ? Channel.EMAIL : Channel.SMS
 }

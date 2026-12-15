@@ -6,7 +6,7 @@ import { SwaggerModule } from '@nestjs/swagger'
 import { buildOpenApiConfig } from '../src/docs/openapi-config'
 import { createTestSchema, dropTestSchema } from './support/database'
 
-vi.mock('jwks-rsa', async () => (await import('./support/tokens')).jwksRsaMock)
+vi.mock('jwks-rsa', async () => (await import('./support/tokens.js')).jwksRsaMock)
 
 type Operation = {
   operationId?: string
@@ -32,7 +32,7 @@ describe('generated API document', () => {
   beforeAll(async () => {
     schema = await createTestSchema()
     process.env.POSTGRES_SCHEMA = schema
-    const { AppModule } = await import('../src/app.module')
+    const { AppModule } = await import('../src/app.module.js')
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile()
     app = moduleRef.createNestApplication({ logger: false })
     app.setGlobalPrefix('api')

@@ -31,6 +31,7 @@ export default defineConfig({
       LINK_SIGNING_KEYS: "1:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
       PUBLIC_BASE_URL: "https://chosen.example.test",
       PUBLIC_API_URL: "https://chosen.api.example.test/api",
+      NOTIFY_WEBHOOK_SECRET: "test-only-webhook-secret-never-used-anywhere-else",
     },
     coverage: {
       provider: "v8",

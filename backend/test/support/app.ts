@@ -23,9 +23,9 @@ export async function createTestApp(
   const schema = await createTestSchema()
   // DatabaseModule reads the schema when it's first imported, so set it before importing.
   process.env.POSTGRES_SCHEMA = schema
-  const { AppModule } = await import('../../src/app.module')
+  const { AppModule } = await import('../../src/app.module.js')
   const moduleRef = await customise(Test.createTestingModule({ imports: [AppModule] })).compile()
-  const app = moduleRef.createNestApplication({ logger: false })
+  const app = moduleRef.createNestApplication({ logger: false, rawBody: true })
   app.setGlobalPrefix('api')
   app.enableVersioning({ type: VersioningType.URI, prefix: 'v' })
   beforeInit(app)

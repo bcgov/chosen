@@ -56,7 +56,7 @@ export class ContactsController {
     @Query() query: ContactQueryDto,
   ): Promise<ContactListResponseDto> {
     const contacts = await this.contacts.find(tenant, query)
-    return { items: contacts.map((contact) => this.present.contact(contact)) }
+    return { items: await this.present.contacts(contacts) }
   }
 
   @Get(':contactId')
@@ -98,10 +98,10 @@ export class ContactsController {
     return this.withSubscriptions(contact)
   }
 
-  private withSubscriptions(contact: Contact): ContactWithSubscriptionsResponseDto {
+  private async withSubscriptions(contact: Contact): Promise<ContactWithSubscriptionsResponseDto> {
     return {
-      ...this.present.contact(contact),
-      subscriptions: contact.subscriptions.map((s) => this.present.subscription(s)),
+      ...(await this.present.contact(contact)),
+      subscriptions: await this.present.subscriptions(contact.subscriptions),
     }
   }
 }

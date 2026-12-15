@@ -3,7 +3,7 @@ import type { TestApp } from './support/app'
 import { createTestApp } from './support/app'
 import { sql } from './support/database'
 
-vi.mock('jwks-rsa', async () => (await import('./support/tokens')).jwksRsaMock)
+vi.mock('jwks-rsa', async () => (await import('./support/tokens.js')).jwksRsaMock)
 
 const TENANT = 'c3a7e1d2-8f45-4b6a-9c02-7e1f3d5a8b60'
 const USER = 'A11CE0000000000000000000000000AD'

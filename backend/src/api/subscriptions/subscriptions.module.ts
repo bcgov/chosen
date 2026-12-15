@@ -6,6 +6,7 @@ import {
   SUBSCRIPTION_MESSAGES,
 } from '../../services/notify/subscription-messages'
 import { TopicsModule } from '../topics/topics.module'
+import { SuppressionsModule } from '../suppressions/suppressions.module'
 import { ConsentEventsController } from './consent-events.controller'
 import { ContactsController } from './contacts.controller'
 import { ContactsService } from './contacts.service'
@@ -22,6 +23,7 @@ import { SubscriptionsService } from './subscriptions.service'
     TypeOrmModule.forFeature([Contact, Subscription, SubscriptionFilterValue, ConsentEvent]),
     ApiClientsModule,
     TopicsModule,
+    SuppressionsModule,
   ],
   controllers: [SubscriptionsController, ContactsController, ConsentEventsController],
   providers: [

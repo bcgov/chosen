@@ -77,7 +77,7 @@ export class SubscriptionsController {
   ): Promise<PaginatedSubscriptionResponse> {
     const page = await this.subscriptions.list(tenant, key, query)
     return {
-      items: page.items.map((s) => this.present.subscription(s)),
+      items: await this.present.subscriptions(page.items),
       nextCursor: page.nextCursor,
     }
   }

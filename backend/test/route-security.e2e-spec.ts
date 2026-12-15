@@ -6,6 +6,7 @@ import {
   NotifyClientGuard,
   TenantClientGuard,
 } from '../src/api/api-clients/guards/service-client.guard'
+import { NotifyWebhookGuard } from '../src/api/inbound/guards/notify-webhook.guard'
 import { authenticatesCaller } from '../src/common/decorators/authenticates-caller.decorator'
 import { IS_PUBLIC_KEY } from '../src/common/decorators/public.decorator'
 import { ROLES_KEY } from '../src/common/decorators/roles.decorator'
@@ -19,7 +20,7 @@ import { MetricsController } from '../src/metrics.controller'
 import type { TestApp } from './support/app'
 import { createTestApp } from './support/app'
 
-vi.mock('jwks-rsa', async () => (await import('./support/tokens')).jwksRsaMock)
+vi.mock('jwks-rsa', async () => (await import('./support/tokens.js')).jwksRsaMock)
 
 /** The only routes anyone may call without credentials. */
 const PUBLIC_ROUTES = ['GET /api/health', 'GET /api/health/live', 'GET /api/metrics']
@@ -40,6 +41,7 @@ const GUARD_RULES = new Map<unknown, (roles: string[]) => string | null>([
   // The guard itself is the role: it admits only that kind of credential.
   [TenantClientGuard, () => null],
   [NotifyClientGuard, () => null],
+  [NotifyWebhookGuard, () => null],
 ])
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> } }

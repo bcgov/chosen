@@ -52,3 +52,8 @@ export function maskAddress(address: string): string {
   }
   return `${address.slice(0, 5)}***${address.slice(-4)}`
 }
+
+/** For lookups by address without a channel: email addresses have an @, phone numbers don't. */
+export function guessChannel(address: string): Channel {
+  return address.includes('@') ? Channel.EMAIL : Channel.SMS
+}

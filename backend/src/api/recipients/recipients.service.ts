@@ -2,11 +2,12 @@ import { Injectable, NotFoundException, UnprocessableEntityException } from '@ne
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm'
 import type { EntityManager, SelectQueryBuilder } from 'typeorm'
 import { DataSource, Repository } from 'typeorm'
-import type { Channel } from '../../common/channel.enum'
+import { Channel } from '../../common/channel.enum'
 import type { ProblemBody } from '../../common/problem/problem.filter'
 import type { ProblemFieldErrorDto } from '../../common/schemas/problem-field-error.dto'
 import { LinksService } from '../../links/links.service'
 import { PiiCryptoService } from '../../personal-data/pii-crypto.service'
+import { Suppression } from '../suppressions/entities/suppression.entity'
 import { SubscriptionFilterValue } from '../subscriptions/entities/subscription-filter-value.entity'
 import { Subscription } from '../subscriptions/entities/subscription.entity'
 import type { Filters } from '../subscriptions/filters'
@@ -28,6 +29,8 @@ export interface RecipientPlan {
   /** `null` when the tenant is suspended: its topics have no recipients. */
   topic: Topic | null
   channel: Channel
+  /** The SMS number Notify will send from; `null` for email. */
+  sender: string | null
   /** Filter field ID to the event's values, for the fields the event names. */
   filters: Map<string, string[]>
 }
@@ -65,6 +68,7 @@ export class RecipientsService {
       manageUrl: this.links.manageTopic(topic.id),
       topic: tenant.status === TenantStatus.ACTIVE ? topic : null,
       channel: query.channel,
+      sender: query.channel === Channel.SMS ? (query.sender ?? null) : null,
       filters: eventFilters(topic, query.filters ?? {}),
     }
     if (topic.status === TopicStatus.ARCHIVED) {
@@ -124,7 +128,7 @@ export class RecipientsService {
       .andWhere('c.channel = :channel', { channel: plan.channel })
       .orderBy('s.id', 'ASC')
       .limit(RECIPIENT_BATCH_SIZE)
-    // Suppressions arrive in step 5 of the build; until then nothing is suppressed.
+    excludeSuppressed(query, plan)
     let index = 0
     for (const [fieldId, values] of plan.filters) {
       matchField(query, fieldId, values, index++)
@@ -144,6 +148,27 @@ export class RecipientsService {
       ...this.links.unsubscribe(row.id, row.token_version),
     }
   }
+}
+
+/**
+ * Leaves out addresses with a suppression in force: the tenant's own, for every sender or for
+ * this one, and shared ones (email hard bounces).
+ */
+function excludeSuppressed(query: SelectQueryBuilder<Subscription>, plan: RecipientPlan): void {
+  const suppressed = query
+    .subQuery()
+    .select('1')
+    .from(Suppression, 'sp')
+    .where('sp.address_hash = c.address_hash')
+    .andWhere('sp.channel = c.channel')
+    .andWhere('sp.lifted_at IS NULL')
+    .andWhere('(sp.tenant_id = :tenantId OR sp.tenant_id IS NULL)')
+    .andWhere('(sp.sender IS NULL OR sp.sender = :sender)')
+    .getQuery()
+  query.andWhere(`NOT EXISTS ${suppressed}`, {
+    tenantId: plan.topic!.tenantId,
+    sender: plan.sender,
+  })
 }
 
 /**
