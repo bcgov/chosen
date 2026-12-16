@@ -22,6 +22,16 @@ export default defineConfig({
     env: {
       KEYCLOAK_ISSUER: "https://sso.example.test/auth/realms/standard",
       KEYCLOAK_CLIENT_ID: "chosen-test",
+      APIGW_ISSUER: "https://sso.example.test/auth/realms/apigw",
+      APIGW_AUDIENCE: "ap-gw-test-default-test",
+      CSTAR_API_URL: "https://cstar.example.test",
+      // Test-only keys, never used anywhere else.
+      PII_ENCRYPTION_KEYS: "1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+      PII_HASH_KEY: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+      LINK_SIGNING_KEYS: "1:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+      PUBLIC_BASE_URL: "https://chosen.example.test",
+      PUBLIC_API_URL: "https://chosen.api.example.test/api",
+      NOTIFY_WEBHOOK_SECRET: "test-only-webhook-secret-never-used-anywhere-else",
     },
     coverage: {
       provider: "v8",

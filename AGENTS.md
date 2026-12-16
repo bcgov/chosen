@@ -19,7 +19,17 @@ Design docs, which are the source of truth until code exists:
 - [docs/openapi.yaml](docs/openapi.yaml): API contract (OpenAPI 3.1)
 - [README.md](README.md): opt-out and unsubscribe flows
 
-Status: design phase. The template's sample `users` module, schema and dashboard are gone; the backend has no domain code yet, and the only migration (`V1.0.0`) creates the `chosen` schema.
+Status: building, one step at a time, each with its own migration. Done so far:
+1. Tenants (`/admin/tenants`), and the `api_client` table with the guards that identify a service caller from its token (`TenantClientGuard`, `NotifyClientGuard`). Migration `V1.1.0`.
+2. Topics, their channels and filter fields (`/topics`), and tenant settings (`/tenant/settings`, with `TenantUserGuard` and CSTAR). Migration `V1.2.0`.
+3. Contacts, subscriptions, filter values and consent history (`/topics/{key}/subscriptions`, `/subscriptions`, `/contacts`), with addresses encrypted. Migration `V1.3.0`.
+4. Recipients (`POST /recipients/query`, Notify only): every matching recipient in one streamed response, with signed unsubscribe links (`src/links/`). Migration `V1.4.0` (an index).
+- A 15-second cache of CSTAR's role answers, shared by every pod (`cstar_role_cache`). Migration `V1.5.0`.
+5. Suppressions (`/suppressions`, list, create and lift) and Notify's delivery-events webhook (`/inbound/delivery-events`: hard bounces and complaints, signed with `NotifyWebhookGuard`). Recipients leave out suppressed addresses, and `suppressed` is real. Migration `V1.6.0`. Inbound texts, and `SMS_OPTED_OUT`, wait until CHOSEN can reply through Notify.
+
+Not built yet, on purpose: sending the confirmation and welcome messages (a stand-in logs them; see `src/services/notify/subscription-messages.ts`), `changeContactAddress` and `resendConfirmation` (both need the confirmation links of step 6), expiring pending subscriptions, and the `/public/*` routes the unsubscribe links point to (step 6).
+
+**The API contract is moving into the code.** Nest's generated document (`/api/docs`) becomes the contract as each route is built, with the same documentation `docs/openapi.yaml` has: every operation, property and response described, and schemas named as the design names them (`@ApiSchema({ name: 'Tenant' })`, not `TenantDto`). `test/openapi-docs.e2e-spec.ts` enforces it. Until a route is built, the YAML still describes it; keep the two in step for built routes.
 
 ## Layout
 - `backend/` (NestJS, TypeORM), `frontend/` (Vite, React, TanStack Router, Caddy), `migrations/` (Flyway SQL in `migrations/sql/`)
@@ -76,9 +86,13 @@ TEST and PROD run the backend as several autoscaled replicas (`HorizontalPodAuto
 - **Migrations:** `migrations/sql/V#.#.#__snake_case_description.sql`, following the existing files.
   - **Forward-only.** Never edit a migration that has been applied anywhere; add a new one.
   - Wrap DDL and seed data in `BEGIN; ... COMMIT;`. Make seeds idempotent (`ON CONFLICT ... DO NOTHING`).
+  - **Comment every table and every column** (`COMMENT ON`), saying what it holds and any rule it follows. `test/migrations.e2e-spec.ts` fails on one without.
+  - **Don't schema-qualify names.** Flyway's default schema is `chosen`, so unqualified tables land there, and the tests apply the same files to a throwaway schema of their own.
   - **Numbering hazard:** Flyway runs with `outOfOrder=false`. Once a higher version is applied to a long-lived environment, a lower one is rejected forever. When two PRs add migrations at once, whichever merges second renumbers.
 - **Conventions (as in Notify):** `snake_case` tables and columns, UUID primary keys, `created_at`/`created_by`/`updated_at`/`updated_by` on mutable tables, and lookup tables (`*_code`) seeded by migrations instead of Postgres enums.
-- **Entities** live beside their module (`src/<module>/entities/<name>.entity.ts`) and are registered in `src/database.module.ts`. TypeORM can't infer a column type from a TypeScript enum, so give enum-typed columns an explicit `type: 'varchar'`.
+- **No raw SQL.** Use repositories or query builders: TypeORM adds the `chosen` schema to those, but `dataSource.query()` runs against the connection's search path, which doesn't include it, so unqualified names fail in every deployed environment.
+- **Entities** live beside their module (`src/api/<module>/entities/<name>.entity.ts`) and are registered in `src/database.module.ts`. TypeORM can't infer a column type from a TypeScript enum, so give enum-typed columns an explicit `type: 'varchar'`. Repeat a column's database default in its `@Column({ default })`, or TypeORM won't read it back after an insert.
+- **Tests that need the database** go in `test/` (not `src/`), and get a migrated schema of their own from `createTestSchema()` in `test/support/database.ts`. Set `POSTGRES_SCHEMA` to it before importing `AppModule`.
 - **Tenant scoping:** every tenant-owned query filters by the caller's tenant. Another tenant's ID returns `404`, never `403`. The only cross-tenant table is `suppression` (rows with `tenant_id` empty).
 
 ## Personal data
@@ -89,16 +103,16 @@ CHOSEN's whole purpose is holding citizens' contact details, so these rules appl
 - **Normalise before hashing:** E.164 for phone numbers, trimmed and lower-cased for email. A hash of an un-normalised value silently fails to match.
 - **Never log addresses or message bodies.** Mask them (`+1250***0123`, `p***n@example.com`) or log IDs and counts.
 - **Never commit real recipient data**, including in test fixtures or seed migrations. Use `example.com` addresses and `555` phone numbers.
-- **Keys** come from OpenShift secrets or Vault, never from the repo or the database.
+- **Keys** come from OpenShift secrets or Vault, never from the repo or the database. `PiiCryptoService` (`src/personal-data/`) reads `PII_ENCRYPTION_KEYS` (versioned, for rotation) and `PII_HASH_KEY`; normalise with `normaliseAddress` before hashing. Only `SubscriptionPresenter` and `RecipientsService` decrypt, to build responses.
 
 ## API
 
-- **[docs/openapi.yaml](docs/openapi.yaml) is the contract.** Implement against it, and change it in the same PR as any behaviour change. Swagger decorators in the code must describe the same contract.
+- **The generated document (`/api/docs`) is the contract for built routes**, and [docs/openapi.yaml](docs/openapi.yaml) for the rest. Implement against the YAML, move each route's documentation into its decorators as you build it, and keep the two in step for built routes.
 - **Every endpoint is exposed.** Tenant apps, Notify, mail clients and the public all call CHOSEN from outside this repo, so a renamed field, a tightened validation rule or a changed status code breaks someone. Prefer additive changes, and never repurpose an existing field.
-- **Request bodies are DTO classes with class-validator decorators**, validated by a global `ValidationPipe` with `whitelist` and `forbidNonWhitelisted`, so an undeclared property is a `400`. This isn't wired up yet; add it with the first real endpoint.
-- **No endpoint is unprotected by omission.** `ExplicitAuthGuard` (`src/common/guards/`) is registered globally as `APP_GUARD` and rejects, with `401`, any route that is neither `@Public()` nor guarded by at least one guard marked `@AuthenticatesCaller()` (`src/common/decorators/authenticates-caller.decorator.ts`). It checks nothing about the caller; the route's own guards do that. Mark a guard `@AuthenticatesCaller()` only if it verifies a token, API key or signature and rejects when it can't. A feature-flag guard or a rate-limit guard on its own leaves the route rejected. Only `/public/*`, health, metrics and the root are public.
+- **Request bodies are DTO classes with class-validator decorators**, validated by the global `ValidationPipe` (`APP_PIPE`) with `whitelist` and `forbidNonWhitelisted`, so an undeclared property is a `400`. A body whose DTO depends on a path parameter uses `validateDto()` with the same rules. `@ValidateNested()` skips a missing value: add `@IsDefined()` when the nested object is required. A field the caller left out is an own property set to `undefined`, so copy changes with `definedFields()`, never by assigning the DTO.
+- **No endpoint is unprotected by omission.** `ExplicitAuthGuard` (`src/common/guards/`) is registered globally as `APP_GUARD` and rejects, with `401`, any route that is neither `@Public()` nor guarded by at least one guard marked `@AuthenticatesCaller()` (`src/common/decorators/authenticates-caller.decorator.ts`). It checks nothing about the caller; the route's own guards do that. Mark a guard `@AuthenticatesCaller()` only if it verifies a token, API key or signature and rejects when it can't. A feature-flag guard or a rate-limit guard on its own leaves the route rejected. **Only health (`/api/health`, `/api/health/live`) and metrics are `@Public()`**; the generated docs (`/api/docs`) are public too, served by Swagger outside Nest's guards. Every other route needs a guard that verifies a credential, and the roles that guard checks. `test/route-security.e2e-spec.ts` calls every route Express serves without credentials and expects `401`, and fails if a handler outside health and metrics is `@Public()`, has no authenticating guard, or lacks the roles its guard needs. A new authenticating guard must be added to that test's `GUARD_RULES` with its rule.
 - **Roles** are declared with `@Roles()` (`src/common/decorators/roles.decorator.ts`), as in Notify: `SsoRole` for Keycloak client roles that aren't tied to a tenant, and `CstarRole` for a user's roles in one tenant. `@Roles()` only records metadata, so it must sit beside a `@UseGuards()` guard that enforces it.
-- **`ChosenAdminGuard`** enforces SSO roles for CHOSEN-wide routes, such as `/admin/*`. It verifies the BC Gov SSO token (`KeycloakJwtStrategy` in `src/auth/`: signature, expiry, `KEYCLOAK_ISSUER`, `KEYCLOAK_CLIENT_ID`), checks `azp`, then requires one of the `SsoRole`s in `@Roles()`. A route using it with no `SsoRole` refuses everyone. The tenant-scoped guard, which checks CSTAR membership and `CstarRole`s, isn't built yet.
+- **`ChosenAdminGuard`** enforces SSO roles for CHOSEN-wide routes, such as `/admin/*`. It verifies the BC Gov SSO token (`KeycloakJwtStrategy` in `src/auth/`: signature, expiry, `KEYCLOAK_ISSUER`, `KEYCLOAK_CLIENT_ID`), checks `azp`, then requires one of the `SsoRole`s in `@Roles()`. A route using it with no `SsoRole` refuses everyone. `TenantUserGuard` (`src/services/cstar/`) does the same for tenant staff: the tenant comes from `X-Tenant-Id`, and the user's roles in it from CSTAR, checked against the `CstarRole`s in `@Roles()`. CSTAR's answers are cached in Postgres for 15 seconds (`cstar_role_cache`), so a role removed in CSTAR keeps working that long.
 - **Public endpoints:** a `GET` never changes state, because mail scanners open links. Responses must not reveal whether an address is subscribed.
 - **Errors** use `application/problem+json` (RFC 9457) with messages that say what went wrong and how to fix it.
 - **Document each operation properly:** summary and description, every response status including failures, a realistic example on every property (never `"string"`), and what the endpoint does not do. Keep internals (role names, table names) out of the published spec.
@@ -112,7 +126,7 @@ The README's "Integration and authentication" section explains the design. These
 - **Client secrets are never stored, logged or returned twice.** They come back from the API Services Portal and go straight into the issue or rotate response. Revoking is immediate in CHOSEN; removing the consumer in the portal is manual until APS adds a delete API.
 - **Webhooks (`/inbound/*`) need both** Notify's token and a valid HMAC signature over the raw body. Compare signatures in constant time, and reject the request before parsing the body if the signature is wrong.
 - **Kong is the only way to the backend**, for services, for CHOSEN's own UI and for public links. The browser calls the API at the gateway's URL (`VITE_API_URL`); the frontend's Caddy serves only static files and never proxies to the backend. The backend has no OpenShift Route, and its network policy admits only the API Services Portal's Kong namespaces. Don't add a proxy, a Route or a policy that opens another way in, locally either.
-- **`/public/*` takes no credentials.** The signed token in the link is the permission, and the route is rate-limited.
+- **`/public/*` takes no key or JWT, but it isn't `@Public()`.** The signed token in the link is the credential: guard these routes with a link-token guard marked `@AuthenticatesCaller()` that verifies the token and rejects without it, so a handler can't forget the check. The routes are rate-limited.
 - **CHOSEN calls Notify as an ordinary Notify client**, with its own Notify credential held in a secret.
 - **People sign in with IDIR** through SSO's `standard` realm (`chosen-6820`). Operators need the `CHOSEN_ADMIN` SSO role (`adminAuth`). Tenant staff need a CSTAR role for the tenant (`tenantUserAuth`); managing credentials needs `CHOSEN_OPERATIONS_ADMIN`.
 
@@ -140,7 +154,8 @@ What counts: requests newly rejected or accepted; new required fields; changed d
 | Thing | Convention |
 |---|---|
 | Backend files | `kebab-case.type.ts`, e.g. `subscription.service.ts`, `topic.entity.ts` |
-| DTOs | `dto/verb-noun.dto.ts` |
+| Backend folders | As in Notify: each API feature in `src/api/<feature>/` (CHOSEN-wide admin under `src/api/admin/`), clients of other services in `src/services/` (`cstar`, `notify`); shared code in `src/common/`, `src/auth/`, `src/links/` and `src/personal-data/` |
+| DTOs | `schemas/`, one class per file, as in Notify: `create-topic.dto.ts` (`CreateTopicDto`), `update-topic.dto.ts`, `topic-response.dto.ts` (`TopicResponseDto`), `topic-list-query.dto.ts`, `paginated-topic-response.ts` (`PaginatedTopicResponse`) |
 | Frontend files | `PascalCase.tsx` for components and pages, `camelCase.ts` for utilities |
 | Migrations | `V#.#.#__snake_case_description.sql` |
 | Tests | `*.spec.ts(x)` beside the code; whole-app tests in `backend/test/` |
@@ -156,7 +171,7 @@ What counts: requests newly rejected or accepted; new required fields; changed d
 
 ### Add an endpoint
 1. Add or update the operation in `docs/openapi.yaml` first.
-2. DTO in `src/<module>/dto/` with class-validator and `@ApiProperty` decorators.
+2. DTOs in `src/api/<module>/schemas/`, one class per file, with class-validator and `@ApiProperty` decorators. Name the Swagger schema with `@ApiSchema({ name })` as `docs/openapi.yaml` does (`TopicCreate`, `Topic`, `TopicPage`), so class names never leak into the contract. A list response extends `PaginatedResponse()` (`src/common/schemas/`). Requests and responses are separate classes, even when they look alike (`FilterFieldCreate` in, `FilterField` out), so a response can mark as required the fields CHOSEN always returns. Shared property options go in the module's `schemas/fields.ts`. Shared DTOs, such as `ProblemDto`, go in `src/common/schemas/`; `PageQueryDto` in `src/common/query/`.
 3. Controller method with the right guard; logic in the service, not the controller.
 4. Tests: happy path, validation failure, authorization failure, another tenant's data.
 

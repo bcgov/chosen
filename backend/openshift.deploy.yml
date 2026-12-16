@@ -43,6 +43,21 @@ parameters:
   - name: KEYCLOAK_CLIENT_ID
     description: CHOSEN's SSO client ID, the same in every environment.
     value: chosen-6820
+  - name: APIGW_ISSUER
+    description: BC Gov SSO realm that issues services' client-credentials tokens (apigw). Differs per environment.
+    required: true
+  - name: APIGW_AUDIENCE
+    description: Audience on those tokens, CHOSEN's gateway in this environment, e.g. ap-gw-a88e8-default-dev.
+    required: true
+  - name: CSTAR_API_URL
+    description: CSTAR's API in this environment, which says which tenants a signed-in user belongs to.
+    required: true
+  - name: PUBLIC_BASE_URL
+    description: Where CHOSEN's hosted pages are, for links in messages, e.g. https://chosen.digital.gov.bc.ca.
+    required: true
+  - name: PUBLIC_API_URL
+    description: CHOSEN's API through the gateway, ending in /api, for one-click unsubscribe, e.g. https://chosen.api.gov.bc.ca/api.
+    required: true
 objects:
   - apiVersion: apps/v1
     kind: Deployment
@@ -164,6 +179,36 @@ objects:
                   value: ${KEYCLOAK_ISSUER}
                 - name: KEYCLOAK_CLIENT_ID
                   value: ${KEYCLOAK_CLIENT_ID}
+                - name: APIGW_ISSUER
+                  value: ${APIGW_ISSUER}
+                - name: APIGW_AUDIENCE
+                  value: ${APIGW_AUDIENCE}
+                - name: CSTAR_API_URL
+                  value: ${CSTAR_API_URL}
+                - name: PUBLIC_BASE_URL
+                  value: ${PUBLIC_BASE_URL}
+                - name: PUBLIC_API_URL
+                  value: ${PUBLIC_API_URL}
+                - name: LINK_SIGNING_KEYS
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${NAME}-${ZONE}-links
+                      key: signing-keys
+                - name: NOTIFY_WEBHOOK_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${NAME}-${ZONE}-notify
+                      key: webhook-secret
+                - name: PII_ENCRYPTION_KEYS
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${NAME}-${ZONE}-pii
+                      key: encryption-keys
+                - name: PII_HASH_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${NAME}-${ZONE}-pii
+                      key: hash-key
                 - name: POSTGRES_HOST
                   value: ${NAME}-${ZONE}-database
                 - name: POSTGRES_PORT
@@ -216,7 +261,7 @@ objects:
                 failureThreshold: 3
               livenessProbe:
                 httpGet:
-                  path: /api
+                  path: /api/health/live
                   port: http
                 periodSeconds: 10
                 failureThreshold: 3

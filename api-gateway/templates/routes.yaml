@@ -114,8 +114,18 @@ services:
           - ${PATH_PREFIX}/api/v1/contacts
           - ${PATH_PREFIX}/api/v1/suppressions
           - ${PATH_PREFIX}/api/v1/audit-events
-          - ${PATH_PREFIX}/api/v1/recipients
           - ${PATH_PREFIX}/api/v1/inbound
+        plugins:
+          - *serviceToken
+          - *serviceRateLimit
+
+      # Notify's recipient lists. Streamed, and can run to hundreds of megabytes, so Kong passes
+      # the response through as it arrives instead of holding all of it first.
+      - <<: *route
+        name: ${ROUTE_PREFIX}recipients
+        response_buffering: false
+        paths:
+          - ${PATH_PREFIX}/api/v1/recipients
         plugins:
           - *serviceToken
           - *serviceRateLimit
@@ -125,6 +135,7 @@ services:
         name: ${ROUTE_PREFIX}user-api
         paths:
           - ${PATH_PREFIX}/api/v1/credentials
+          - ${PATH_PREFIX}/api/v1/tenant
           - ${PATH_PREFIX}/api/v1/admin
         plugins:
           - *frontendCors

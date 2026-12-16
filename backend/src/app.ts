@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core'
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
+import { SwaggerModule } from '@nestjs/swagger'
+import { buildOpenApiConfig } from './docs/openapi-config'
 import { AppModule } from './app.module'
 import { customLogger } from './common/logger.config'
 import type { NestExpressApplication } from '@nestjs/platform-express'
@@ -13,6 +14,8 @@ import { metricsMiddleware } from './middleware/prom'
 export async function bootstrap() {
   const app: NestExpressApplication = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: customLogger,
+    // Webhook signatures are checked over the exact bytes Notify sent.
+    rawBody: true,
   })
   app.use(helmet())
   app.enableCors()
@@ -24,15 +27,7 @@ export async function bootstrap() {
     type: VersioningType.URI,
     prefix: 'v',
   })
-  const config = new DocumentBuilder()
-    .setTitle('CHOSEN API')
-    .setDescription(
-      'Common Hosted Subscription for Event Notifications. The contract is docs/openapi.yaml.',
-    )
-    .setVersion('1.0')
-    .build()
-
-  const document = SwaggerModule.createDocument(app, config)
+  const document = SwaggerModule.createDocument(app, buildOpenApiConfig())
   SwaggerModule.setup('/api/docs', app, document)
   return app
 }
