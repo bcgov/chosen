@@ -80,7 +80,7 @@
                     <div class="box box-primary">
                         <div class="box-header with-border">
                             <i class="ion ion-key"></i>
-                            <h3 class="box-title">0 Foreign Key Constraints</h3>
+                            <h3 class="box-title">24 Foreign Key Constraints</h3>
                             <div class="box-tools pull-right">
                                 <button type="button" class="btn btn-box-tool" data-widget="collapse"><i class="fa fa-minus"></i></button>
                                 <button type="button" class="btn btn-box-tool" data-widget="remove"><i class="fa fa-times"></i></button>
@@ -103,6 +103,438 @@
                                     </tr>
                                 </thead>
                                 <tbody>
+                                    <tr>
+                                        <td>contact_replaced_by_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/contact.html'>contact</a><span>.replaced_by</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/contact.html'>contact</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>contact_channel_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/contact.html'>contact</a><span>.channel</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/channel_code.html'>channel_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>contact_tenant_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/contact.html'>contact</a><span>.tenant_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/tenant.html'>tenant</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>subscription_filter_value_filter_field_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/subscription_filter_value.html'>subscription_filter_value</a><span>.filter_field_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/filter_field.html'>filter_field</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>subscription_filter_value_subscription_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/subscription_filter_value.html'>subscription_filter_value</a><span>.subscription_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/subscription.html'>subscription</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Cascade on delete:&#10;Deletion of parent deletes child'>Cascade on delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>api_client_tenant_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/api_client.html'>api_client</a><span>.tenant_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/tenant.html'>tenant</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>api_client_system_role_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/api_client.html'>api_client</a><span>.system_role</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/api_client_system_role_code.html'>api_client_system_role_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>filter_field_topic_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/filter_field.html'>filter_field</a><span>.topic_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/topic.html'>topic</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>filter_field_match_type_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/filter_field.html'>filter_field</a><span>.match_type</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/filter_match_type_code.html'>filter_match_type_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>filter_field_data_type_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/filter_field.html'>filter_field</a><span>.data_type</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/filter_data_type_code.html'>filter_data_type_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>subscription_status_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/subscription.html'>subscription</a><span>.status</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/subscription_status_code.html'>subscription_status_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>subscription_contact_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/subscription.html'>subscription</a><span>.contact_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/contact.html'>contact</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>subscription_topic_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/subscription.html'>subscription</a><span>.topic_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/topic.html'>topic</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>topic_tenant_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/topic.html'>topic</a><span>.tenant_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/tenant.html'>tenant</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>topic_status_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/topic.html'>topic</a><span>.status</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/topic_status_code.html'>topic_status_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>suppression_reason_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/suppression.html'>suppression</a><span>.reason</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/suppression_reason_code.html'>suppression_reason_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>suppression_channel_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/suppression.html'>suppression</a><span>.channel</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/channel_code.html'>channel_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>suppression_tenant_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/suppression.html'>suppression</a><span>.tenant_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/tenant.html'>tenant</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>tenant_status_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/tenant.html'>tenant</a><span>.status</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/tenant_status_code.html'>tenant_status_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>consent_event_subscription_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/consent_event.html'>consent_event</a><span>.subscription_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/subscription.html'>subscription</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>consent_event_action_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/consent_event.html'>consent_event</a><span>.action</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/consent_action_code.html'>consent_action_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>consent_event_method_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/consent_event.html'>consent_event</a><span>.method</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/consent_method_code.html'>consent_method_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>topic_channel_channel_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/topic_channel.html'>topic_channel</a><span>.channel</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/channel_code.html'>channel_code</a><span>.code</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td>topic_channel_topic_id_fkey</td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/topic_channel.html'>topic_channel</a><span>.topic_id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td>
+                                            <table border='0' cellspacing='0' cellpadding='0'>
+                                                <tr>
+                                                    <td><a href='tables/topic.html'>topic</a><span>.id</span></td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                        <td><span title='Restrict delete:&#10;Parent cannot be deleted if children exist'>Restrict delete</span></td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
@@ -132,6 +564,121 @@
                                     </tr>
                                 </thead>
                                 <tbody>
+                                    <tr>
+                                        <td><a href='tables/contact.html'>contact</a></td>
+                                        <td>chk_contact_external_subject_id</td>
+                                        <td>((external_subject_id_encrypted IS NULL) &#61; (external_subject_id_hash IS NULL))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/api_client.html'>api_client</a></td>
+                                        <td>chk_api_client_owner</td>
+                                        <td>((tenant_id IS NULL) &lt;&gt; (system_role IS NULL))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/api_client.html'>api_client</a></td>
+                                        <td>chk_api_client_revoked_by</td>
+                                        <td>((revoked_at IS NOT NULL) OR (revoked_by IS NULL))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/filter_field.html'>filter_field</a></td>
+                                        <td>chk_filter_field_allowed_values</td>
+                                        <td>((allowed_values IS NULL) OR (jsonb_typeof(allowed_values) &#61; &#39;array&#39;::text))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/filter_field.html'>filter_field</a></td>
+                                        <td>chk_filter_field_name</td>
+                                        <td>((name)::text ~ &#39;^[a-z][a-z0-9_]{0,62}$&#39;::text)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/subscription.html'>subscription</a></td>
+                                        <td>chk_subscription_pending_expiry</td>
+                                        <td>(((status)::text &#61; &#39;PENDING&#39;::text) &#61; (pending_expires_at IS NOT NULL))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic.html'>topic</a></td>
+                                        <td>chk_topic_key</td>
+                                        <td>((key)::text ~ &#39;^[a-z0-9]+(-[a-z0-9]+)*$&#39;::text)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic.html'>topic</a></td>
+                                        <td>chk_topic_name</td>
+                                        <td>(btrim((name)::text) &lt;&gt; &#39;&#39;::text)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic.html'>topic</a></td>
+                                        <td>chk_topic_pending_expiry</td>
+                                        <td>((pending_expiry_minutes IS NULL) OR ((pending_expiry_minutes &gt;&#61; 5) AND (pending_expiry_minutes &lt;&#61; 10080)))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/suppression.html'>suppression</a></td>
+                                        <td>chk_suppression_email_reasons</td>
+                                        <td>(((reason)::text &#61; &#39;MANUAL&#39;::text) OR ((channel)::text &#61; &#39;EMAIL&#39;::text))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/suppression.html'>suppression</a></td>
+                                        <td>chk_suppression_lifted</td>
+                                        <td>((lifted_at IS NULL) &#61; (lifted_by IS NULL))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/suppression.html'>suppression</a></td>
+                                        <td>chk_suppression_sender_sms</td>
+                                        <td>((sender IS NULL) OR ((channel)::text &#61; &#39;SMS&#39;::text))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/suppression.html'>suppression</a></td>
+                                        <td>chk_suppression_shared</td>
+                                        <td>((tenant_id IS NULL) &#61; ((reason)::text &#61; &#39;BOUNCE&#39;::text))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/tenant.html'>tenant</a></td>
+                                        <td>chk_tenant_default_pending_expiry</td>
+                                        <td>((default_pending_expiry_minutes &gt;&#61; 5) AND (default_pending_expiry_minutes &lt;&#61; 10080))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/tenant.html'>tenant</a></td>
+                                        <td>chk_tenant_name</td>
+                                        <td>(btrim((name)::text) &lt;&gt; &#39;&#39;::text)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/tenant.html'>tenant</a></td>
+                                        <td>chk_tenant_redirect_url</td>
+                                        <td>((redirect_url IS NULL) OR ((redirect_url)::text ~~ &#39;https://%&#39;::text))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/tenant.html'>tenant</a></td>
+                                        <td>chk_tenant_slug</td>
+                                        <td>((slug)::text ~ &#39;^[a-z0-9][a-z0-9-]{1,62}$&#39;::text)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic_channel.html'>topic_channel</a></td>
+                                        <td>chk_topic_channel_confirmation</td>
+                                        <td>(NOT ((confirmation_template_id IS NOT NULL) AND (confirmation_template_inline IS NOT NULL)))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic_channel.html'>topic_channel</a></td>
+                                        <td>chk_topic_channel_opt_out_reply</td>
+                                        <td>(NOT ((opt_out_reply_template_id IS NOT NULL) AND (opt_out_reply_template_inline IS NOT NULL)))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic_channel.html'>topic_channel</a></td>
+                                        <td>chk_topic_channel_opt_out_reply_sms</td>
+                                        <td>(((channel)::text &#61; &#39;SMS&#39;::text) OR ((opt_out_reply_template_id IS NULL) AND (opt_out_reply_template_inline IS NULL)))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic_channel.html'>topic_channel</a></td>
+                                        <td>chk_topic_channel_sms_keyword</td>
+                                        <td>(((channel)::text &#61; &#39;SMS&#39;::text) &#61; (sms_keyword IS NOT NULL))</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic_channel.html'>topic_channel</a></td>
+                                        <td>chk_topic_channel_sms_keyword_format</td>
+                                        <td>((sms_keyword)::text ~ &#39;^[A-Z0-9]{2,10}$&#39;::text)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href='tables/topic_channel.html'>topic_channel</a></td>
+                                        <td>chk_topic_channel_welcome</td>
+                                        <td>(NOT ((welcome_template_id IS NOT NULL) AND (welcome_template_inline IS NOT NULL)))</td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>

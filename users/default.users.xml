@@ -1,5 +1,239 @@
 <?xml version="1.0" encoding="UTF-8"?><database name="default" schema="users" type="PostgreSQL - 17.0 (Debian 17.0-1.pgdg110+1)">
    <tables>
+      <table name="api_client" remarks="Client credentials issued through the API Services Portal, and who each calls as. The secret is never stored. Rows are never deleted." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the credentials." size="2147483647" type="uuid" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="client_id" nullable="false" remarks="The client ID from the portal, which arrives as the token's azp claim. Unique." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="tenant_id" nullable="true" remarks="The tenant the client calls as. Null for a system client; exactly one of tenant_id and system_role is set." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="api_client_tenant_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="tenant"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="system_role" nullable="true" remarks="The system role a client that belongs to no tenant holds, e.g. NOTIFY (api_client_system_role_code). Null for a tenant client." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="api_client_system_role_fkey" implied="false" onDeleteCascade="false" schema="users" table="api_client_system_role_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="label" nullable="false" remarks="Tells a tenant's credentials apart, e.g. the app or environment that uses them." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="flow" nullable="true" remarks="The gateway flow the portal reported when it issued the credentials, e.g. client-credentials." size="50" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="6" name="created_at" nullable="false" remarks="When the credentials were issued." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="created_by" nullable="true" remarks="Who issued the credentials." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="8" name="updated_at" nullable="false" remarks="When the row last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="updated_by" nullable="true" remarks="Who last changed the row." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="10" name="rotated_at" nullable="true" remarks="When the secret was last rotated. The client ID stays the same." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="11" name="revoked_at" nullable="true" remarks="When the credentials were revoked; the client is refused from then on. Null while in use." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="12" name="revoked_by" nullable="true" remarks="Who revoked the credentials. Set only with revoked_at." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="api_client_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="idx_api_client_tenant" unique="false">
+            <column ascending="true" name="tenant_id"/>
+         </index>
+         <index name="uq_api_client_client_id" unique="true">
+            <column ascending="true" name="client_id"/>
+         </index>
+         <checkConstraint constraint="((tenant_id IS NULL) &lt;&gt; (system_role IS NULL))" name="chk_api_client_owner"/>
+         <checkConstraint constraint="((revoked_at IS NOT NULL) OR (revoked_by IS NULL))" name="chk_api_client_revoked_by"/>
+      </table>
+      <table name="api_client_system_role_code" remarks="Code table for the roles a client that belongs to no tenant can hold." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The role, as stored in api_client.system_role, e.g. NOTIFY." size="20" type="varchar" typeCode="12">
+            <child column="system_role" foreignKey="api_client_system_role_fkey" implied="false" onDeleteCascade="false" schema="users" table="api_client"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="What a client with the role may do." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="api_client_system_role_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
+      <table name="channel_code" remarks="Code table for how a message is delivered." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The channel, as stored and returned by the API: EMAIL or SMS." size="20" type="varchar" typeCode="12">
+            <child column="channel" foreignKey="contact_channel_fkey" implied="false" onDeleteCascade="false" schema="users" table="contact"/>
+            <child column="channel" foreignKey="suppression_channel_fkey" implied="false" onDeleteCascade="false" schema="users" table="suppression"/>
+            <child column="channel" foreignKey="topic_channel_channel_fkey" implied="false" onDeleteCascade="false" schema="users" table="topic_channel"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="What the channel is." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="channel_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
+      <table name="consent_action_code" remarks="Code table for what a consent event records." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The action, as stored in consent_event.action, e.g. OPT_IN." size="20" type="varchar" typeCode="12">
+            <child column="action" foreignKey="consent_event_action_fkey" implied="false" onDeleteCascade="false" schema="users" table="consent_event"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="What happened to the subscription." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="consent_action_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
+      <table name="consent_event" remarks="Append-only proof of every change to a subscription: who, how, what they were shown, when and from where. Never edited or deleted; a trigger refuses both." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the event." size="2147483647" type="uuid" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="subscription_id" nullable="false" remarks="The subscription that changed." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="consent_event_subscription_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="subscription"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="action" nullable="false" remarks="What happened (consent_action_code), e.g. OPT_IN or FILTERS_CHANGED." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="consent_event_action_fkey" implied="false" onDeleteCascade="false" schema="users" table="consent_action_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="method" nullable="false" remarks="How it happened (consent_method_code), e.g. WEB_FORM or SMS_KEYWORD." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="consent_event_method_fkey" implied="false" onDeleteCascade="false" schema="users" table="consent_method_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="consent_text" nullable="true" remarks="The wording the person was shown. For OPT_IN, what the tenant sent, if it did; for CONFIRM, the message CHOSEN sent." size="2147483647" type="text" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="actor" nullable="true" remarks="Who acted, if not the person themselves, e.g. a staff user ID, as the tenant recorded it." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="source_ip" nullable="true" remarks="The IP address the change came from, if known." size="2147483647" type="inet" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="user_agent" nullable="true" remarks="The browser user agent the change came from, if known." size="500" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="filters" nullable="true" remarks="The subscription's filters after the change, as a JSON object of field name to values. Set for OPT_IN and FILTERS_CHANGED." size="2147483647" type="jsonb" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="reason" nullable="true" remarks="Why the subscription was ended, if the person or tenant said. Set for OPT_OUT." size="500" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="10" name="occurred_at" nullable="false" remarks="When it happened. For an opt-in, when the person agreed, which the tenant may give." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="11" name="created_at" nullable="false" remarks="When CHOSEN recorded the event." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="12" name="created_by" nullable="true" remarks="Who recorded the event: the client ID of the tenant's credentials, a staff user name, or system." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="consent_event_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="idx_consent_event_subscription" unique="false">
+            <column ascending="true" name="subscription_id"/>
+            <column ascending="true" name="occurred_at"/>
+            <column ascending="true" name="id"/>
+         </index>
+      </table>
+      <table name="consent_method_code" remarks="Code table for how a consent event came about." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The method, as stored in consent_event.method, e.g. WEB_FORM." size="20" type="varchar" typeCode="12">
+            <child column="method" foreignKey="consent_event_method_fkey" implied="false" onDeleteCascade="false" schema="users" table="consent_event"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="How the change was made." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="consent_method_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
+      <table name="contact" remarks="One email address or phone number belonging to one tenant. The same address used with two tenants is two contacts. Personal information: encrypted." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the contact." size="2147483647" type="uuid" typeCode="1111">
+            <child column="replaced_by" foreignKey="contact_replaced_by_fkey" implied="false" onDeleteCascade="false" schema="users" table="contact"/>
+            <child column="contact_id" foreignKey="subscription_contact_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="subscription"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="tenant_id" nullable="false" remarks="The tenant the contact belongs to." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="contact_tenant_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="tenant"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="channel" nullable="false" remarks="EMAIL or SMS (channel_code): whether the address is an email address or a phone number." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="contact_channel_fkey" implied="false" onDeleteCascade="false" schema="users" table="channel_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="address_encrypted" nullable="false" remarks="The normalised address (E.164 phone, or trimmed lower-case email), encrypted with AES-256-GCM: a 12-byte nonce, 16-byte tag, then the ciphertext." size="2147483647" type="bytea" typeCode="-2"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="address_hash" nullable="false" remarks="HMAC-SHA256 (hex) of the normalised address, for matching and uniqueness without decrypting." size="64" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="external_subject_id_encrypted" nullable="true" remarks="The tenant's own ID for the person, e.g. a BCSC GUID, encrypted like the address. Optional; never resolved." size="2147483647" type="bytea" typeCode="-2"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="external_subject_id_hash" nullable="true" remarks="HMAC-SHA256 (hex) of the external subject ID, for lookups. Set exactly when the ID is." size="64" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="key_version" nullable="false" remarks="Which encryption key encrypted this row's values, so keys can be rotated gradually." size="5" type="int2" typeCode="5"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="8" name="verified_at" nullable="true" remarks="When the person first confirmed this address. Null until they do." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="replaced_by" nullable="true" remarks="Set when the address was changed: the contact that took over the subscriptions." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="contact_replaced_by_fkey" implied="false" onDeleteCascade="false" schema="users" table="contact"/>
+         </column>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="10" name="created_at" nullable="false" remarks="When the contact was created, at its first subscription." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="11" name="created_by" nullable="true" remarks="Who created the contact: the client ID of the tenant's credentials, or a staff user name." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="12" name="updated_at" nullable="false" remarks="When the contact last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="13" name="updated_by" nullable="true" remarks="Who last changed the contact." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="contact_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="idx_contact_address_hash" unique="false">
+            <column ascending="true" name="address_hash"/>
+         </index>
+         <index name="idx_contact_external_subject" unique="false">
+            <column ascending="true" name="tenant_id"/>
+            <column ascending="true" name="external_subject_id_hash"/>
+         </index>
+         <index name="uq_contact_address" unique="true">
+            <column ascending="true" name="tenant_id"/>
+            <column ascending="true" name="channel"/>
+            <column ascending="true" name="address_hash"/>
+         </index>
+         <checkConstraint constraint="((external_subject_id_encrypted IS NULL) = (external_subject_id_hash IS NULL))" name="chk_contact_external_subject_id"/>
+      </table>
+      <table name="cstar_role_cache" remarks="CSTAR's answer to &quot;what are this staff member's CHOSEN roles in this tenant?&quot;, kept briefly so repeated checks don't each call CSTAR. Only answers for members are kept; &quot;not a member&quot; is always asked again." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="tenant_external_id" nullable="false" remarks="The CSTAR tenant ID the roles are for. Not a foreign key: CSTAR is asked about tenants before CHOSEN checks it has them." size="64" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="sso_user_id" nullable="false" remarks="The staff member's IDIR user GUID, from their SSO token." size="128" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="roles" nullable="false" remarks="The CHOSEN role names CSTAR returned, which may be none." size="2147483647" type="_text" typeCode="2003"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="3" name="expires_at" nullable="false" remarks="When to stop trusting the row and ask CSTAR again. A role taken away in CSTAR still works until then." size="35" type="timestamptz" typeCode="93"/>
+         <primaryKey column="tenant_external_id" sequenceNumberInPK="1"/>
+         <primaryKey column="sso_user_id" sequenceNumberInPK="2"/>
+         <index name="pk_cstar_role_cache" unique="true">
+            <column ascending="true" name="tenant_external_id"/>
+            <column ascending="true" name="sso_user_id"/>
+         </index>
+      </table>
+      <table name="filter_data_type_code" remarks="Code table for the kinds of value a filter field holds. Phase 2 adds NUMBER." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The data type, as stored in filter_field.data_type, e.g. TEXT." size="20" type="varchar" typeCode="12">
+            <child column="data_type" foreignKey="filter_field_data_type_fkey" implied="false" onDeleteCascade="false" schema="users" table="filter_field"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="What values of this type are." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="filter_data_type_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
+      <table name="filter_field" remarks="One way subscribers can narrow a topic, such as by region. Keeps the model generic: each topic declares its own." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the filter field." size="2147483647" type="uuid" typeCode="1111">
+            <child column="filter_field_id" foreignKey="subscription_filter_value_filter_field_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="subscription_filter_value"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="topic_id" nullable="false" remarks="The topic the field belongs to." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="filter_field_topic_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="topic"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="name" nullable="false" remarks="The field's key in a subscription's filters, e.g. region. Unique within the topic. Never changes." size="63" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="label" nullable="true" remarks="The field's name as people see it on the manage page, e.g. Region. Optional." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="'TEXT'::character varying" digits="0" id="4" name="data_type" nullable="false" remarks="What kind of values the field holds (filter_data_type_code). Only TEXT in phase 1." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="filter_field_data_type_fkey" implied="false" onDeleteCascade="false" schema="users" table="filter_data_type_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="'EXACT'::character varying" digits="0" id="5" name="match_type" nullable="false" remarks="How a subscriber's values are compared with an event's (filter_match_type_code). Only EXACT in phase 1." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="filter_field_match_type_fkey" implied="false" onDeleteCascade="false" schema="users" table="filter_match_type_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="true" digits="0" id="6" name="allow_multiple" nullable="false" remarks="Whether a subscriber can choose more than one value." size="1" type="bool" typeCode="-7"/>
+         <column autoUpdated="false" defaultValue="false" digits="0" id="7" name="required" nullable="false" remarks="Whether a subscriber must choose at least one value. If false, choosing none matches every value." size="1" type="bool" typeCode="-7"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="allowed_values" nullable="true" remarks="A JSON array of the values subscribers can choose from. Null accepts any text." size="2147483647" type="jsonb" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="9" name="created_at" nullable="false" remarks="When the field was added." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="10" name="created_by" nullable="true" remarks="Who added the field." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="11" name="updated_at" nullable="false" remarks="When the field last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="12" name="updated_by" nullable="true" remarks="Who last changed the field." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="filter_field_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="uq_filter_field_topic_name" unique="true">
+            <column ascending="true" name="topic_id"/>
+            <column ascending="true" name="name"/>
+         </index>
+         <checkConstraint constraint="((allowed_values IS NULL) OR (jsonb_typeof(allowed_values) = 'array'::text))" name="chk_filter_field_allowed_values"/>
+         <checkConstraint constraint="((name)::text ~ '^[a-z][a-z0-9_]{0,62}$'::text)" name="chk_filter_field_name"/>
+      </table>
+      <table name="filter_match_type_code" remarks="Code table for how a subscriber's filter values are compared with an event's. Phase 2 adds MIN and MAX." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The match type, as stored in filter_field.match_type, e.g. EXACT." size="20" type="varchar" typeCode="12">
+            <child column="match_type" foreignKey="filter_field_match_type_fkey" implied="false" onDeleteCascade="false" schema="users" table="filter_field"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="How values are compared." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="filter_match_type_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
       <table name="flyway_schema_history" remarks="" schema="users" type="TABLE">
          <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="installed_rank" nullable="false" remarks="" size="10" type="int4" typeCode="4"/>
          <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="version" nullable="true" remarks="" size="50" type="varchar" typeCode="12"/>
@@ -19,5 +253,290 @@
             <column ascending="true" name="success"/>
          </index>
       </table>
+      <table name="subscription" remarks="One contact subscribed to one topic, at most once. The channel comes from the contact." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the subscription." size="2147483647" type="uuid" typeCode="1111">
+            <child column="subscription_id" foreignKey="consent_event_subscription_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="consent_event"/>
+            <child column="subscription_id" foreignKey="subscription_filter_value_subscription_id_fkey" implied="false" onDeleteCascade="true" schema="users" table="subscription_filter_value"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="topic_id" nullable="false" remarks="The topic subscribed to." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="subscription_topic_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="topic"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="contact_id" nullable="false" remarks="The contact that's subscribed." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="subscription_contact_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="contact"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="status" nullable="false" remarks="PENDING, ACTIVE, UNSUBSCRIBED or EXPIRED (subscription_status_code)." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="subscription_status_fkey" implied="false" onDeleteCascade="false" schema="users" table="subscription_status_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="1" digits="0" id="4" name="token_version" nullable="false" remarks="Goes into every unsubscribe link CHOSEN signs. Increasing it cancels all of the subscription's earlier links." size="10" type="int4" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="5" name="subscribed_at" nullable="false" remarks="When the person subscribed, or last subscribed again. Returned by the API as createdAt." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="6" name="pending_expires_at" nullable="true" remarks="When a pending subscription expires if not confirmed. Set exactly while the status is PENDING." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="7" name="confirmed_at" nullable="true" remarks="When the person confirmed, or the subscription became ACTIVE without confirmation. Null while pending." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="8" name="unsubscribed_at" nullable="true" remarks="When the subscription was last unsubscribed. Cleared when the person subscribes again." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="9" name="created_at" nullable="false" remarks="When the row was first created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="10" name="created_by" nullable="true" remarks="Who created the row: the client ID of the tenant's credentials, or a staff user name." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="11" name="updated_at" nullable="false" remarks="When the subscription last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="12" name="updated_by" nullable="true" remarks="Who last changed the subscription." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="subscription_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="idx_subscription_contact" unique="false">
+            <column ascending="true" name="contact_id"/>
+         </index>
+         <index name="idx_subscription_topic_status_id" unique="false">
+            <column ascending="true" name="topic_id"/>
+            <column ascending="true" name="status"/>
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="uq_subscription_topic_contact" unique="true">
+            <column ascending="true" name="topic_id"/>
+            <column ascending="true" name="contact_id"/>
+         </index>
+         <checkConstraint constraint="(((status)::text = 'PENDING'::text) = (pending_expires_at IS NOT NULL))" name="chk_subscription_pending_expiry"/>
+      </table>
+      <table name="subscription_filter_value" remarks="One filter value a subscriber chose, e.g. region = victoria. A field with no rows matches anything. Rows are replaced, never edited; consent_event keeps the history. Not encrypted: values describe preferences, not the person, and matching needs the index." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the row." size="2147483647" type="uuid" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="subscription_id" nullable="false" remarks="The subscription the value belongs to." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="subscription_filter_value_subscription_id_fkey" implied="false" onDeleteCascade="true" schema="users" table="subscription"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="filter_field_id" nullable="false" remarks="The topic's filter field the value is for." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="subscription_filter_value_filter_field_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="filter_field"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="value_text" nullable="false" remarks="The value chosen, for a TEXT field. Phase 2 adds value_numeric for NUMBER fields." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="created_at" nullable="false" remarks="When the value was chosen." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="created_by" nullable="true" remarks="Who recorded the value." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="subscription_filter_value_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="idx_subscription_filter_value_match" unique="false">
+            <column ascending="true" name="filter_field_id"/>
+            <column ascending="true" name="value_text"/>
+         </index>
+         <index name="uq_subscription_filter_value" unique="true">
+            <column ascending="true" name="subscription_id"/>
+            <column ascending="true" name="filter_field_id"/>
+            <column ascending="true" name="value_text"/>
+         </index>
+      </table>
+      <table name="subscription_status_code" remarks="Code table for subscription statuses." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The status, as stored in subscription.status and returned by the API, e.g. ACTIVE." size="20" type="varchar" typeCode="12">
+            <child column="status" foreignKey="subscription_status_fkey" implied="false" onDeleteCascade="false" schema="users" table="subscription"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="What the status means for the subscription." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="subscription_status_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
+      <table name="suppression" remarks="An address that must not be sent to, without deleting its subscriptions. Rows are never deleted; lifting sets lifted_at." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the suppression, returned by the API." size="2147483647" type="uuid" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="tenant_id" nullable="true" remarks="The tenant the suppression applies to; null for a hard bounce, which applies to every tenant." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="suppression_tenant_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="tenant"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="channel" nullable="false" remarks="Whether an email address or a phone number is suppressed." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="suppression_channel_fkey" implied="false" onDeleteCascade="false" schema="users" table="channel_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="address_encrypted" nullable="false" remarks="The address, normalised and encrypted with AES-256-GCM: nonce, then tag, then ciphertext." size="2147483647" type="bytea" typeCode="-2"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="address_hash" nullable="false" remarks="HMAC-SHA256 of the normalised address, hex. Matches contact.address_hash." size="64" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="key_version" nullable="false" remarks="Which encryption key address_encrypted was written with." size="5" type="int2" typeCode="5"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="sender" nullable="true" remarks="SMS only: the sender number the suppression is limited to, in E.164. Null means every sender." size="20" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="reason" nullable="false" remarks="Why: BOUNCE, COMPLAINT or MANUAL." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="suppression_reason_fkey" implied="false" onDeleteCascade="false" schema="users" table="suppression_reason_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="note" nullable="true" remarks="The tenant's note on why it suppressed the address. Never shown to the person." size="500" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="notify_event_id" nullable="true" remarks="Notify's ID for the delivery event that caused it, so a webhook delivered twice is processed once. Null for manual suppressions." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="10" name="suppressed_at" nullable="false" remarks="When the suppression started." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="6" id="11" name="lifted_at" nullable="true" remarks="When it was lifted; null while it's in force." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="12" name="created_by" nullable="true" remarks="Who suppressed it: the actor the tenant named, else the calling client's ID; for a delivery event, Notify's client ID." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="13" name="lifted_by" nullable="true" remarks="Who lifted it: the calling client's ID." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="suppression_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="idx_suppression_active_address" unique="false">
+            <column ascending="true" name="address_hash"/>
+            <column ascending="true" name="channel"/>
+         </index>
+         <index name="idx_suppression_tenant" unique="false">
+            <column ascending="true" name="tenant_id"/>
+            <column ascending="true" name="suppressed_at"/>
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="uq_suppression_active" unique="true">
+            <column ascending="true" name="tenant_id"/>
+            <column ascending="true" name="channel"/>
+            <column ascending="true" name="address_hash"/>
+            <column ascending="true" name="sender"/>
+         </index>
+         <index name="uq_suppression_notify_event" unique="true">
+            <column ascending="true" name="notify_event_id"/>
+         </index>
+         <checkConstraint constraint="(((reason)::text = 'MANUAL'::text) OR ((channel)::text = 'EMAIL'::text))" name="chk_suppression_email_reasons"/>
+         <checkConstraint constraint="((lifted_at IS NULL) = (lifted_by IS NULL))" name="chk_suppression_lifted"/>
+         <checkConstraint constraint="((sender IS NULL) OR ((channel)::text = 'SMS'::text))" name="chk_suppression_sender_sms"/>
+         <checkConstraint constraint="((tenant_id IS NULL) = ((reason)::text = 'BOUNCE'::text))" name="chk_suppression_shared"/>
+      </table>
+      <table name="suppression_reason_code" remarks="Code table for why an address is suppressed." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The reason, as stored in suppression.reason, e.g. BOUNCE." size="20" type="varchar" typeCode="12">
+            <child column="reason" foreignKey="suppression_reason_fkey" implied="false" onDeleteCascade="false" schema="users" table="suppression"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="What the reason means, and who it applies to." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="suppression_reason_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
+      <table name="tenant" remarks="A service that uses CHOSEN. Each tenant sees only its own data." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the tenant." size="2147483647" type="uuid" typeCode="1111">
+            <child column="tenant_id" foreignKey="api_client_tenant_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="api_client"/>
+            <child column="tenant_id" foreignKey="contact_tenant_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="contact"/>
+            <child column="tenant_id" foreignKey="suppression_tenant_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="suppression"/>
+            <child column="tenant_id" foreignKey="topic_tenant_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="topic"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="external_id" nullable="false" remarks="The CSTAR tenant ID, the same one Notify uses. Unique." size="64" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="name" nullable="false" remarks="The service's name, shown to subscribers on the hosted pages." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="slug" nullable="false" remarks="Short, URL-safe name, unique across CHOSEN." size="63" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="'ACTIVE'::character varying" digits="0" id="4" name="status" nullable="false" remarks="ACTIVE or SUSPENDED (tenant_status_code). A suspended tenant's API calls are refused and its topics return no recipients." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="tenant_status_fkey" implied="false" onDeleteCascade="false" schema="users" table="tenant_status_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="redirect_url" nullable="true" remarks="Where the hosted pages send people after they confirm or unsubscribe, for every topic; must be https. Null shows CHOSEN's own page." size="2000" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="1440" digits="0" id="6" name="default_pending_expiry_minutes" nullable="false" remarks="Minutes a person has to confirm, for topics that don't set their own. 5 to 10080." size="10" type="int4" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="7" name="created_at" nullable="false" remarks="When the tenant was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="created_by" nullable="true" remarks="Who created the tenant: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="9" name="updated_at" nullable="false" remarks="When the tenant last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="10" name="updated_by" nullable="true" remarks="Who last changed the tenant: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="tenant_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="uq_tenant_external_id" unique="true">
+            <column ascending="true" name="external_id"/>
+         </index>
+         <index name="uq_tenant_slug" unique="true">
+            <column ascending="true" name="slug"/>
+         </index>
+         <checkConstraint constraint="((default_pending_expiry_minutes &gt;= 5) AND (default_pending_expiry_minutes &lt;= 10080))" name="chk_tenant_default_pending_expiry"/>
+         <checkConstraint constraint="(btrim((name)::text) &lt;&gt; ''::text)" name="chk_tenant_name"/>
+         <checkConstraint constraint="((redirect_url IS NULL) OR ((redirect_url)::text ~~ 'https://%'::text))" name="chk_tenant_redirect_url"/>
+         <checkConstraint constraint="((slug)::text ~ '^[a-z0-9][a-z0-9-]{1,62}$'::text)" name="chk_tenant_slug"/>
+      </table>
+      <table name="tenant_status_code" remarks="Code table for tenant statuses." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The status, as stored in tenant.status and returned by the API, e.g. ACTIVE." size="20" type="varchar" typeCode="12">
+            <child column="status" foreignKey="tenant_status_fkey" implied="false" onDeleteCascade="false" schema="users" table="tenant"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="What the status means for the tenant." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="tenant_status_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
+      <table name="topic" remarks="Something people can subscribe to, such as road closure alerts. Belongs to one tenant." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the topic. The fixed manage-subscriptions link uses it." size="2147483647" type="uuid" typeCode="1111">
+            <child column="topic_id" foreignKey="filter_field_topic_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="filter_field"/>
+            <child column="topic_id" foreignKey="subscription_topic_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="subscription"/>
+            <child column="topic_id" foreignKey="topic_channel_topic_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="topic_channel"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="tenant_id" nullable="false" remarks="The tenant that owns the topic, set from the caller's credentials when it's created. Never changes." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="topic_tenant_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="tenant"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="key" nullable="false" remarks="The tenant's own name for the topic, unique within the tenant, used in URLs and by Notify. A topic sent for a Notify event uses the event's short name. Never changes." size="64" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="name" nullable="false" remarks="The topic's name as subscribers see it." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="description" nullable="true" remarks="What subscribers will get, shown on the hosted pages. Optional." size="2000" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="true" digits="0" id="5" name="confirmation_required" nullable="false" remarks="Double opt-in, for every channel: new subscriptions stay PENDING until confirmed. Affects only new subscriptions." size="1" type="bool" typeCode="-7"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="pending_expiry_minutes" nullable="true" remarks="Minutes a person has to confirm. Null uses the tenant's default_pending_expiry_minutes. 5 to 10080." size="10" type="int4" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="'ACTIVE'::character varying" digits="0" id="7" name="status" nullable="false" remarks="ACTIVE or ARCHIVED (topic_status_code). An archived topic isn't offered and returns no recipients." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="topic_status_fkey" implied="false" onDeleteCascade="false" schema="users" table="topic_status_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="8" name="created_at" nullable="false" remarks="When the topic was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="created_by" nullable="true" remarks="Who created the topic: the client ID of the tenant's credentials, or a staff user name." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="10" name="updated_at" nullable="false" remarks="When the topic, its channels or its filter fields last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="11" name="updated_by" nullable="true" remarks="Who last changed the topic, its channels or its filter fields." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="topic_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="uq_topic_tenant_key" unique="true">
+            <column ascending="true" name="tenant_id"/>
+            <column ascending="true" name="key"/>
+         </index>
+         <checkConstraint constraint="((key)::text ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text)" name="chk_topic_key"/>
+         <checkConstraint constraint="(btrim((name)::text) &lt;&gt; ''::text)" name="chk_topic_name"/>
+         <checkConstraint constraint="((pending_expiry_minutes IS NULL) OR ((pending_expiry_minutes &gt;= 5) AND (pending_expiry_minutes &lt;= 10080)))" name="chk_topic_pending_expiry"/>
+      </table>
+      <table name="topic_channel" remarks="A channel a topic is offered on, with its settings. At most one row per topic and channel. Each template is either a Notify template ID or inline content, never both." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="CHOSEN's ID for the channel row." size="2147483647" type="uuid" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="topic_id" nullable="false" remarks="The topic offered on this channel." size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="topic_channel_topic_id_fkey" implied="false" onDeleteCascade="false" schema="users" table="topic"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="channel" nullable="false" remarks="EMAIL or SMS (channel_code)." size="20" type="varchar" typeCode="12">
+            <parent column="code" foreignKey="topic_channel_channel_fkey" implied="false" onDeleteCascade="false" schema="users" table="channel_code"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="confirmation_template_id" nullable="true" remarks="Notify template for the message asking the person to confirm. Required, or its inline form, when the topic requires confirmation." size="100" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="confirmation_template_inline" nullable="true" remarks="The confirmation message itself, as {&quot;subject&quot;,&quot;body&quot;} for email or {&quot;body&quot;} for SMS. An email body includes ((confirmUrl))." size="2147483647" type="jsonb" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="welcome_template_id" nullable="true" remarks="Notify template sent when a subscription becomes ACTIVE. Optional." size="100" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="welcome_template_inline" nullable="true" remarks="The welcome message itself, as {&quot;subject&quot;,&quot;body&quot;} for email or {&quot;body&quot;} for SMS. Optional." size="2147483647" type="jsonb" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="opt_out_reply_template_id" nullable="true" remarks="SMS only: Notify template for the reply to &lt;keyword&gt; OFF. Optional; CHOSEN's default is used without one." size="100" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="opt_out_reply_template_inline" nullable="true" remarks="SMS only: the reply to &lt;keyword&gt; OFF itself, as {&quot;body&quot;}. Optional." size="2147483647" type="jsonb" typeCode="1111"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="sms_keyword" nullable="true" remarks="SMS only, and required there: the topic's keyword, e.g. ROADS, unique across CHOSEN. Used in &lt;keyword&gt; YES and &lt;keyword&gt; OFF." size="10" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="10" name="created_at" nullable="false" remarks="When the channel was added." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="11" name="created_by" nullable="true" remarks="Who added the channel." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="12" name="updated_at" nullable="false" remarks="When the channel's settings last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="13" name="updated_by" nullable="true" remarks="Who last changed the channel's settings." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="id" sequenceNumberInPK="1"/>
+         <index name="topic_channel_pkey" unique="true">
+            <column ascending="true" name="id"/>
+         </index>
+         <index name="uq_topic_channel" unique="true">
+            <column ascending="true" name="topic_id"/>
+            <column ascending="true" name="channel"/>
+         </index>
+         <index name="uq_topic_channel_sms_keyword" unique="true">
+            <column ascending="true" name="sms_keyword"/>
+         </index>
+         <checkConstraint constraint="(NOT ((confirmation_template_id IS NOT NULL) AND (confirmation_template_inline IS NOT NULL)))" name="chk_topic_channel_confirmation"/>
+         <checkConstraint constraint="(NOT ((opt_out_reply_template_id IS NOT NULL) AND (opt_out_reply_template_inline IS NOT NULL)))" name="chk_topic_channel_opt_out_reply"/>
+         <checkConstraint constraint="(((channel)::text = 'SMS'::text) OR ((opt_out_reply_template_id IS NULL) AND (opt_out_reply_template_inline IS NULL)))" name="chk_topic_channel_opt_out_reply_sms"/>
+         <checkConstraint constraint="(((channel)::text = 'SMS'::text) = (sms_keyword IS NOT NULL))" name="chk_topic_channel_sms_keyword"/>
+         <checkConstraint constraint="((sms_keyword)::text ~ '^[A-Z0-9]{2,10}$'::text)" name="chk_topic_channel_sms_keyword_format"/>
+         <checkConstraint constraint="(NOT ((welcome_template_id IS NOT NULL) AND (welcome_template_inline IS NOT NULL)))" name="chk_topic_channel_welcome"/>
+      </table>
+      <table name="topic_status_code" remarks="Code table for topic statuses." schema="users" type="TABLE">
+         <column autoUpdated="false" defaultValue="null" digits="0" id="0" name="code" nullable="false" remarks="The status, as stored in topic.status and returned by the API, e.g. ACTIVE." size="20" type="varchar" typeCode="12">
+            <child column="status" foreignKey="topic_status_fkey" implied="false" onDeleteCascade="false" schema="users" table="topic"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="description" nullable="false" remarks="What the status means for the topic." size="255" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="2" name="created_at" nullable="false" remarks="When the code was created." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="created_by" nullable="true" remarks="Who created the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="updated_at" nullable="false" remarks="When the code last changed." size="35" type="timestamptz" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="updated_by" nullable="true" remarks="Who last changed the code: a user name, or system for rows seeded by a migration." size="200" type="varchar" typeCode="12"/>
+         <primaryKey column="code" sequenceNumberInPK="1"/>
+         <index name="topic_status_code_pkey" unique="true">
+            <column ascending="true" name="code"/>
+         </index>
+      </table>
    </tables>
+   <routines>
+      <routine dataAccess="MODIFIES" deterministic="false" name="consent_event_is_append_only()" returnType="trigger" securityType="INVOKER" type="FUNCTION">
+         <comment><![CDATA[Refuses any change to consent_event once written: it's the evidence of consent.]]></comment>
+         <definition language="plpgsql"><![CDATA[BEGIN
+  RAISE EXCEPTION 'consent_event is append-only: % is not allowed', TG_OP;
+END;]]></definition>
+         <parameters>
+            <parameter mode="IN"/>
+         </parameters>
+      </routine>
+   </routines>
 </database>
