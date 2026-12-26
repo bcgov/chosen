@@ -429,12 +429,12 @@
                                 </thead>
                                 <tbody>
                                 <tr>
-                                    <td>chk_api_client_revoked_by</td>
-                                    <td>((revoked_at IS NOT NULL) OR (revoked_by IS NULL))</td>
-                                </tr>
-                                <tr>
                                     <td>chk_api_client_owner</td>
                                     <td>((tenant_id IS NULL) &lt;&gt; (system_role IS NULL))</td>
+                                </tr>
+                                <tr>
+                                    <td>chk_api_client_revoked_by</td>
+                                    <td>((revoked_at IS NOT NULL) OR (revoked_by IS NULL))</td>
                                 </tr>
                                 </tbody>
                             </table>

@@ -446,28 +446,28 @@
                                 </thead>
                                 <tbody>
                                 <tr>
-                                    <td>chk_topic_channel_opt_out_reply</td>
-                                    <td>(NOT ((opt_out_reply_template_id IS NOT NULL) AND (opt_out_reply_template_inline IS NOT NULL)))</td>
-                                </tr>
-                                <tr>
-                                    <td>chk_topic_channel_confirmation</td>
-                                    <td>(NOT ((confirmation_template_id IS NOT NULL) AND (confirmation_template_inline IS NOT NULL)))</td>
-                                </tr>
-                                <tr>
-                                    <td>chk_topic_channel_sms_keyword</td>
-                                    <td>(((channel)::text &#61; &#39;SMS&#39;::text) &#61; (sms_keyword IS NOT NULL))</td>
-                                </tr>
-                                <tr>
                                     <td>chk_topic_channel_opt_out_reply_sms</td>
                                     <td>(((channel)::text &#61; &#39;SMS&#39;::text) OR ((opt_out_reply_template_id IS NULL) AND (opt_out_reply_template_inline IS NULL)))</td>
+                                </tr>
+                                <tr>
+                                    <td>chk_topic_channel_welcome</td>
+                                    <td>(NOT ((welcome_template_id IS NOT NULL) AND (welcome_template_inline IS NOT NULL)))</td>
                                 </tr>
                                 <tr>
                                     <td>chk_topic_channel_sms_keyword_format</td>
                                     <td>((sms_keyword)::text ~ &#39;^[A-Z0-9]{2,10}$&#39;::text)</td>
                                 </tr>
                                 <tr>
-                                    <td>chk_topic_channel_welcome</td>
-                                    <td>(NOT ((welcome_template_id IS NOT NULL) AND (welcome_template_inline IS NOT NULL)))</td>
+                                    <td>chk_topic_channel_confirmation</td>
+                                    <td>(NOT ((confirmation_template_id IS NOT NULL) AND (confirmation_template_inline IS NOT NULL)))</td>
+                                </tr>
+                                <tr>
+                                    <td>chk_topic_channel_opt_out_reply</td>
+                                    <td>(NOT ((opt_out_reply_template_id IS NOT NULL) AND (opt_out_reply_template_inline IS NOT NULL)))</td>
+                                </tr>
+                                <tr>
+                                    <td>chk_topic_channel_sms_keyword</td>
+                                    <td>(((channel)::text &#61; &#39;SMS&#39;::text) &#61; (sms_keyword IS NOT NULL))</td>
                                 </tr>
                                 </tbody>
                             </table>
