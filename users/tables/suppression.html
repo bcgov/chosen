@@ -463,10 +463,6 @@
                                 </thead>
                                 <tbody>
                                 <tr>
-                                    <td>chk_suppression_shared</td>
-                                    <td>((tenant_id IS NULL) &#61; ((reason)::text &#61; &#39;BOUNCE&#39;::text))</td>
-                                </tr>
-                                <tr>
                                     <td>chk_suppression_email_reasons</td>
                                     <td>(((reason)::text &#61; &#39;MANUAL&#39;::text) OR ((channel)::text &#61; &#39;EMAIL&#39;::text))</td>
                                 </tr>
@@ -477,6 +473,10 @@
                                 <tr>
                                     <td>chk_suppression_sender_sms</td>
                                     <td>((sender IS NULL) OR ((channel)::text &#61; &#39;SMS&#39;::text))</td>
+                                </tr>
+                                <tr>
+                                    <td>chk_suppression_shared</td>
+                                    <td>((tenant_id IS NULL) &#61; ((reason)::text &#61; &#39;BOUNCE&#39;::text))</td>
                                 </tr>
                                 </tbody>
                             </table>

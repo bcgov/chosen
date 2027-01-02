@@ -421,16 +421,16 @@
                                 </thead>
                                 <tbody>
                                 <tr>
+                                    <td>chk_topic_name</td>
+                                    <td>(btrim((name)::text) &lt;&gt; &#39;&#39;::text)</td>
+                                </tr>
+                                <tr>
                                     <td>chk_topic_pending_expiry</td>
                                     <td>((pending_expiry_minutes IS NULL) OR ((pending_expiry_minutes &gt;&#61; 5) AND (pending_expiry_minutes &lt;&#61; 10080)))</td>
                                 </tr>
                                 <tr>
                                     <td>chk_topic_key</td>
                                     <td>((key)::text ~ &#39;^[a-z0-9]+(-[a-z0-9]+)*$&#39;::text)</td>
-                                </tr>
-                                <tr>
-                                    <td>chk_topic_name</td>
-                                    <td>(btrim((name)::text) &lt;&gt; &#39;&#39;::text)</td>
                                 </tr>
                                 </tbody>
                             </table>

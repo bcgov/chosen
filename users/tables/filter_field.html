@@ -433,12 +433,12 @@
                                 </thead>
                                 <tbody>
                                 <tr>
-                                    <td>chk_filter_field_name</td>
-                                    <td>((name)::text ~ &#39;^[a-z][a-z0-9_]{0,62}$&#39;::text)</td>
-                                </tr>
-                                <tr>
                                     <td>chk_filter_field_allowed_values</td>
                                     <td>((allowed_values IS NULL) OR (jsonb_typeof(allowed_values) &#61; &#39;array&#39;::text))</td>
+                                </tr>
+                                <tr>
+                                    <td>chk_filter_field_name</td>
+                                    <td>((name)::text ~ &#39;^[a-z][a-z0-9_]{0,62}$&#39;::text)</td>
                                 </tr>
                                 </tbody>
                             </table>

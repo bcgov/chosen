@@ -410,20 +410,20 @@
                                 </thead>
                                 <tbody>
                                 <tr>
-                                    <td>chk_tenant_redirect_url</td>
-                                    <td>((redirect_url IS NULL) OR ((redirect_url)::text ~~ &#39;https://%&#39;::text))</td>
-                                </tr>
-                                <tr>
                                     <td>chk_tenant_slug</td>
                                     <td>((slug)::text ~ &#39;^[a-z0-9][a-z0-9-]{1,62}$&#39;::text)</td>
+                                </tr>
+                                <tr>
+                                    <td>chk_tenant_name</td>
+                                    <td>(btrim((name)::text) &lt;&gt; &#39;&#39;::text)</td>
                                 </tr>
                                 <tr>
                                     <td>chk_tenant_default_pending_expiry</td>
                                     <td>((default_pending_expiry_minutes &gt;&#61; 5) AND (default_pending_expiry_minutes &lt;&#61; 10080))</td>
                                 </tr>
                                 <tr>
-                                    <td>chk_tenant_name</td>
-                                    <td>(btrim((name)::text) &lt;&gt; &#39;&#39;::text)</td>
+                                    <td>chk_tenant_redirect_url</td>
+                                    <td>((redirect_url IS NULL) OR ((redirect_url)::text ~~ &#39;https://%&#39;::text))</td>
                                 </tr>
                                 </tbody>
                             </table>
